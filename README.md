@@ -1,300 +1,144 @@
-# Personal Developer Portfolio
+# Saim Islam — Personal Developer Portfolio
 
-A minimal, elegant, and expandable personal developer portfolio website built with **vanilla HTML5, CSS3, and JavaScript** — no frameworks required.
+A personal portfolio for visitors and a private, single-admin dashboard. The public site has no visitor accounts or registration. Portfolio content and contact messages are stored in SQLite; the frontend is plain HTML, CSS, and JavaScript.
 
-Designed to grow with your programming journey. Add new projects, skills, and achievements by editing simple data files — no HTML restructuring needed.
+## Features
 
----
+- Public home, about, skills, projects, education, research interests, achievements, and contact form.
+- Project category filters, screenshots, technology tags, repository/demo links, featured ordering, and draft/published state.
+- Private admin dashboard for profile, projects, skills, education, research, achievements, and contact messages.
+- Contact messages are validated, rate-limited, saved in the database, and optionally emailed through SMTP.
+- Admin-only image uploads with size, MIME, and file-signature checks.
+- Single-owner password authentication, bcrypt password hashes, SQLite-backed sessions, CSRF checks, secure cookies, rate limits, and security headers.
+- Database and uploads are not committed. No secrets are stored in frontend code.
 
-## ✨ Features
+## Requirements
 
-- 🌙 **Dark / Light theme** — persists via `localStorage`, respects system preference
-- 📂 **Dynamic project cards** — rendered from a data file; add projects by editing one object
-- 🔗 **GitHub & Live Demo buttons** — conditionally shown; links open safely in new tabs
-- 🔍 **Category filters** — filter projects by tag without page reload
-- 🎞️ **Scroll animations** — lightweight IntersectionObserver + optional GSAP
-- ⌨️ **Typed hero subtitle** — cycles through role descriptions
-- 📱 **Fully responsive** — mobile, tablet, laptop, desktop
-- ♿ **Accessible** — ARIA labels, keyboard navigation, `prefers-reduced-motion` support
-- 🧩 **Strict file separation** — HTML / CSS / JS / Data are completely separate
-- 🚀 **CMS-ready architecture** — data files can be replaced by an API in the future
+- Node.js 22.13 or newer and npm.
+- For email notifications: an SMTP account and its credentials (optional).
 
----
+## Local setup
 
-## 🗂 Project Structure
+Run these commands from the repository root in PowerShell:
 
-```
-portfolio/
-│
-├── index.html                  # Main HTML (structure only)
-│
-├── css/
-│   ├── style.css               # Design tokens, layout, components
-│   ├── animations.css          # All animation declarations
-│   └── responsive.css          # Media queries (1024px, 768px, 480px)
-│
-├── js/
-│   ├── theme.js                # Dark/light mode toggle
-│   ├── navigation.js           # Nav scroll, active state, mobile menu
-│   ├── projects.js             # Renders all dynamic content from data/
-│   ├── animations.js           # Scroll reveals, typed text, GSAP setup
-│   └── main.js                 # Top-level init, footer year, icon pass
-│
-├── data/
-│   ├── projects.js             # ★ All portfolio projects live here
-│   ├── skills.js               # Skill categories and individual skills
-│   └── achievements.js         # Education, research, achievements, contact
-│
-├── assets/
-│   ├── images/                 # project screenshots, profile photo
-│   ├── icons/                  # custom icons if needed
-│   └── documents/              # resume PDF, certificates
-│
-├── README.md
-├── .gitignore
-└── LICENSE
+```powershell
+npm install
+Copy-Item .env.example .env
 ```
 
----
+Edit `.env` and set a random `SESSION_SECRET` of at least 32 characters. For example:
 
-## 🚀 Quick Start (Local)
-
-No build step or server required — just open the file in a browser.
-
-```bash
-# Option A — open directly
-open index.html          # macOS
-start index.html         # Windows
-xdg-open index.html      # Linux
-
-# Option B — use a local server (recommended for full feature support)
-# With VS Code Live Server extension: right-click index.html → "Open with Live Server"
-
-# With Python
-python -m http.server 8080
-# then visit http://localhost:8080
-
-# With Node.js (npx)
-npx serve .
-# then visit http://localhost:3000
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
----
+Copy the output into `.env`. The development server creates the SQLite database and initial portfolio content on first launch.
 
-## ➕ How to Add a New Project
+Create the one permitted admin account. Use a unique password with at least 12 characters:
 
-1. Open **`data/projects.js`**
-2. Copy the template object (at the bottom of the file) into the `PROJECTS` array:
-
-```js
-{
-  title:        "My Awesome Project",
-  description:  "A brief description of what this project does and why you built it.",
-  image:        "assets/images/my-project.png",   // optional screenshot
-  technologies: ["JavaScript", "HTML5", "CSS3"],
-  category:     "Web Development",                 // used for filter buttons
-  github:       "https://github.com/YOUR_USERNAME/REPO",
-  demo:         "https://your-live-demo.com",
-  status:       "Completed"                        // or "In Progress" or "Planned"
-}
+```powershell
+$env:ADMIN_EMAIL = "you@example.com"
+$env:ADMIN_PASSWORD = "use-a-unique-password-of-at-least-12-characters"
+npm run admin:create
+Remove-Item Env:ADMIN_PASSWORD
+Remove-Item Env:ADMIN_EMAIL
 ```
 
-3. **Save the file.** The project card appears automatically — no HTML changes needed.
+The setup command refuses to create another admin once one exists. There is no public registration or password-reset endpoint.
 
-**Rules:**
-- Leave `github: ""` to hide the GitHub button.
-- Leave `demo: ""` to hide the Live Demo button.
-- Leave `image: ""` to show a placeholder icon.
-- Add a new string to `category` and a new filter button appears automatically.
+Start the app:
 
----
-
-## 🔗 How to Add GitHub and Live Demo Links
-
-Inside any project object in `data/projects.js`:
-
-```js
-github: "https://github.com/YOUR_USERNAME/REPOSITORY_NAME",
-demo:   "https://your-project-url.com",
+```powershell
+npm start
 ```
 
-Both values are validated — only `http://` and `https://` URLs are rendered as buttons. All external links open in a new tab with `rel="noopener noreferrer"` for security.
+Open [http://localhost:3000](http://localhost:3000) for the public site and [http://localhost:3000/admin](http://localhost:3000/admin) for the dashboard. Use the email and password supplied during admin setup.
 
----
+For iterative development, use `npm run dev`. The app uses the `PORT` environment variable (3000 by default).
 
-## 🛠 How to Update Skills
+## Managing content
 
-Open **`data/skills.js`** and edit the `SKILLS` array:
+1. Sign in at `/admin`.
+2. Select **Projects**, add a project, and optionally upload its screenshot.
+3. Keep **Published** unchecked to save a draft. Check it to show the project publicly. Changes are read from the database, so refresh the public page to see updates.
+4. Manage the profile and contact links under **Profile**; visitors only see public contact details entered there.
+5. Add and organize skills, education, research interests, and achievements from their respective dashboard sections.
+6. Read, mark read/unread, or delete incoming messages under **Messages**.
 
-```js
-// Add a skill to an existing category:
-{ category: "Programming Languages", skills: ["C", "C++", "JavaScript", "Python"] }
+All content edits are stored in SQLite, not browser storage. Project images must be JPG, PNG, WebP, or GIF and no larger than 5 MB.
 
-// Add a new category:
-{
-  category: "Machine Learning",
-  icon:     "brain",           // any Lucide icon name from lucide.dev/icons
-  skills:   ["Python", "NumPy", "TensorFlow"]
-}
+## Email notifications
+
+Contact submissions are stored even when email is unconfigured or unavailable. For optional SMTP delivery, set the following server-side environment variables in `.env`:
+
+```dotenv
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-smtp-user
+SMTP_PASS=your-smtp-password
+SMTP_FROM=Portfolio <no-reply@example.com>
+ADMIN_EMAIL=your-notification-address@example.com
 ```
 
----
+Use the SMTP provider's recommended port and TLS setting; never put SMTP credentials in frontend files or commit `.env`. Email delivery errors are logged by the server, while the visitor still receives confirmation that the message was saved.
 
-## 🏆 How to Add Achievements
+## Database and files
 
-Open **`data/achievements.js`** and add to the `ACHIEVEMENTS` array:
+- SQLite migrations: `server/migrations/`.
+- Default content database: `data/portfolio.sqlite`.
+- Admin sessions: SQLite `sessions` table in the same database.
+- Uploaded public portfolio images: `uploads/` by default (`UPLOAD_DIR` can point to persistent storage).
 
-```js
-{
-  title:       "1st Place — University Hackathon 2025",
-  description: "Built a real-time collaboration tool in 24 hours.",
-  icon:        "trophy",        // lucide.dev/icons
-  date:        "March 2025"
-}
+The database and uploaded files are excluded from Git. Back up the SQLite database and upload directory. For deployment, set `UPLOAD_DIR` to persistent disk storage or move to managed PostgreSQL/object storage if the host does not provide persistent local disks. Never expose the database file or session store through a static file server.
+
+## API reference
+
+All API routes are same-origin. JSON APIs return `{ "error": "..." }` on failure.
+
+| Method | Route | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/public` | Public | Published projects and public portfolio content |
+| `GET` | `/api/csrf` | Public | Create/read the session CSRF token |
+| `POST` | `/api/contact` | Public + CSRF | Validate, rate-limit, and store a visitor message |
+| `POST` | `/api/admin/login` | Public + CSRF + rate limit | Admin login |
+| `POST` | `/api/admin/logout` | Admin + CSRF | End the admin session |
+| `GET` | `/api/admin/session` | Public | Report whether this browser has an admin session |
+| `GET` | `/api/admin/overview` | Admin | Dashboard counts |
+| `GET` | `/api/admin/profile` | Admin | Read profile for editing |
+| `PUT` | `/api/admin/profile` | Admin + CSRF | Update profile |
+| `GET`, `POST` | `/api/admin/projects`, `/skills`, `/education`, `/research`, `/achievements` | Admin (+ CSRF for writes) | List or create entries |
+| `PUT`, `DELETE` | `/api/admin/:collection/:id` | Admin + CSRF | Update or delete a content entry |
+| `GET` | `/api/admin/messages` | Admin | List messages |
+| `PATCH`, `DELETE` | `/api/admin/messages/:id` | Admin + CSRF | Mark a message read/unread or delete it |
+| `POST` | `/api/admin/upload` | Admin + CSRF | Upload a portfolio image |
+
+Admin write requests use the session cookie and send the token in the `X-CSRF-Token` header. The dashboard handles this automatically.
+
+## Tests
+
+```powershell
+npm test
+npm run check
 ```
 
----
+The integration test creates a temporary database and admin, exercises public and protected API behavior, verifies contact and upload handling, and removes its temporary files.
 
-## 🎓 How to Update Education
+## Deployment
 
-Edit the `EDUCATION` array in **`data/achievements.js`**:
+Deploy this as a Node.js web service (not as a static-only GitHub Pages site):
 
-```js
-{
-  institution: "Your University Name",
-  degree:      "B.Sc. in Computer Science",
-  date:        "2024 — Present",
-  detail:      "GPA: 3.8 · City, Country",
-  current:     true             // shows a highlighted dot on the timeline
-}
-```
+1. Push the repository to your personal GitHub repository. Do not commit `.env`, databases, uploads, or real secrets.
+2. Choose a Node host that supports Express and persistent storage, such as a VPS or a platform with a persistent disk. A static host alone cannot run the API or save messages.
+3. Configure `NODE_ENV=production`, `PORT` as required by the host, a strong persistent `SESSION_SECRET`, `DATABASE_FILE`, and `UPLOAD_DIR` on persistent storage.
+4. Configure HTTPS at the host/proxy; production cookies are marked `Secure`.
+5. Set optional SMTP variables as described above.
+6. Deploy/install dependencies, then run `npm run admin:create` once with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set in the server's secure environment. Remove the password variable after setup.
+7. Start with `npm start`; verify the public site, `/admin`, contact submission, and persistent database/uploads after a restart.
+8. Back up the database and uploaded images. Do not deploy this SQLite configuration on ephemeral disk.
 
----
+For a larger or multi-instance deployment, migrate the schema and data to PostgreSQL and use durable object storage for images. The current app is intentionally a personal, single-admin site rather than a multi-user product.
 
-## 📬 How to Update Contact Info
+## Personal information
 
-Edit the `CONTACT` array in **`data/achievements.js`**:
-
-```js
-{
-  label:    "Email",
-  value:    "your@email.com",
-  icon:     "mail",
-  href:     "mailto:your@email.com",
-  external: false
-},
-{
-  label:    "GitHub",
-  value:    "github.com/yourusername",
-  icon:     "github",
-  href:     "https://github.com/yourusername",
-  external: true
-}
-```
-
----
-
-## 🖼 How to Add a Profile Photo
-
-1. Place your photo at `assets/images/profile.jpg` (JPG, PNG, or WebP).
-2. The website loads it automatically. If the file is missing, a placeholder icon shows instead.
-
----
-
-## 🌐 Deployment
-
-### GitHub Pages (free)
-
-```bash
-# 1. Create a repository named: YOUR_USERNAME.github.io
-#    (this becomes your personal GitHub Pages URL)
-# OR any repo name for a project page.
-
-# 2. Push all files to the main branch:
-git init
-git add .
-git commit -m "Initial portfolio deploy"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/REPO_NAME.git
-git push -u origin main
-
-# 3. In GitHub → Settings → Pages → Source: Deploy from branch → main / root
-# Your site will be live at: https://YOUR_USERNAME.github.io
-```
-
-### Vercel (recommended — zero config)
-
-```bash
-# Install Vercel CLI (optional)
-npm i -g vercel
-
-# From the portfolio directory:
-vercel
-
-# Or simply drag-and-drop the folder at: vercel.com/new
-```
-
-### Netlify
-
-Drag and drop the `portfolio/` folder at [app.netlify.com/drop](https://app.netlify.com/drop).
-
----
-
-## 🧰 Technology Stack
-
-| Layer      | Technology                      |
-|------------|----------------------------------|
-| Markup     | HTML5 (semantic)                |
-| Styling    | CSS3 (custom properties, grid)  |
-| Scripting  | Vanilla JavaScript (ES5+)       |
-| Icons      | [Lucide Icons](https://lucide.dev/) (CDN) |
-| Animation  | GSAP 3 + ScrollTrigger (CDN, optional) |
-| Fonts      | Inter + JetBrains Mono (Google Fonts) |
-| Hosting    | Static — GitHub Pages / Vercel / Netlify |
-
----
-
-## 📸 Screenshots
-
-> _Add screenshots here after taking them._
-
-| Section | Preview |
-|---------|---------|
-| Hero    | _(screenshot placeholder)_ |
-| Projects | _(screenshot placeholder)_ |
-| Skills  | _(screenshot placeholder)_ |
-
----
-
-## 📝 Customization Checklist
-
-Before publishing, replace every `[PLACEHOLDER]` in these files:
-
-- [ ] `index.html` — `[YOUR_NAME]`, `[YOUR_GITHUB_USERNAME]`, `[YOUR_LINKEDIN_USERNAME]`, `[YOUR_EMAIL]`
-- [ ] `data/achievements.js` — real email, GitHub URL, LinkedIn URL
-- [ ] `data/achievements.js` — real education details
-- [ ] `data/projects.js` — replace example projects with your own
-- [ ] `assets/images/profile.jpg` — add your profile photo
-- [ ] `README.md` — update with your real name and links
-
----
-
-## 🔒 Security Notes
-
-- No passwords, tokens, API keys, or private credentials are included.
-- All external links use `rel="noopener noreferrer"`.
-- URLs are validated before rendering; only `http://`, `https://`, and `mailto:` are accepted.
-
----
-
-## 📄 License
-
-MIT License — see [LICENSE](./LICENSE) for details.
-
----
-
-## 🙏 Acknowledgments
-
-- [Lucide Icons](https://lucide.dev/) — open-source icon set
-- [GSAP](https://gsap.com/) — animation library (GreenSock)
-- [Google Fonts](https://fonts.google.com/) — Inter & JetBrains Mono
+The initial profile includes only the information provided: Saim Islam, first-year Computer Science and Engineering student at CUET, with interests in C, C++, JavaScript, web development, software engineering, and research. No projects, awards, professional experience, school details, or publications are prefilled. Add or edit content through the private dashboard.

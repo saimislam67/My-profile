@@ -19,16 +19,14 @@ desktop.ini
 *.sln
 *.sw?
 
-# ── Node / package managers (if added in future) ─────────────
+# ── Node / package managers ──────────────────────────────────
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 .pnpm-store/
-package-lock.json
-yarn.lock
-pnpm-lock.yaml
+# Keep lockfiles committed for reproducible installs.
 
 # ── Build output (if a build step is added in future) ─────────
 dist/
@@ -47,6 +45,12 @@ out/
 .env.test.local
 .env.production.local
 *.env
+
+# Local database, sessions, and visitor uploads
+data/*.sqlite
+data/*.sqlite-*
+uploads/*
+!uploads/.gitkeep
 
 # ── Logs ─────────────────────────────────────────────────────
 logs/

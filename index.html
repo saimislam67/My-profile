@@ -35,6 +35,7 @@
         <li><a href="#about"        class="nav-link" data-section="about">About</a></li>
         <li><a href="#skills"       class="nav-link" data-section="skills">Skills</a></li>
         <li><a href="#projects"     class="nav-link" data-section="projects">Projects</a></li>
+        <li><a href="#education"    class="nav-link" data-section="education">Education</a></li>
         <li><a href="#research"     class="nav-link" data-section="research">Research</a></li>
         <li><a href="#achievements" class="nav-link" data-section="achievements">Achievements</a></li>
         <li><a href="#contact"      class="nav-link" data-section="contact">Contact</a></li>
@@ -61,14 +62,12 @@
     <section id="home" class="section hero-section" aria-label="Hero">
       <div class="hero-content">
         <p class="hero-greeting reveal-up">Hello, I'm</p>
-        <h1 class="hero-name reveal-up delay-1">Saim Islam</h1>
+        <h1 class="hero-name reveal-up delay-1" id="profile-name">Saim Islam</h1>
         <h2 class="hero-title reveal-up delay-2">
           <span class="typed-text" id="typed-text"></span><span class="typed-cursor">|</span>
         </h2>
-        <p class="hero-description reveal-up delay-3">
-          First-year CSE student at <strong>Chittagong University of Engineering and Technology (CUET)</strong>.
-          Passionate about building things with code — from low-level C/C++ programs to modern web interfaces.
-          Currently exploring software engineering, web development, and research.
+        <p class="hero-description reveal-up delay-3" id="profile-introduction">
+          First-year Computer Science and Engineering student at CUET.
         </p>
         <div class="hero-buttons reveal-up delay-4">
           <a href="#projects" class="btn btn-primary">
@@ -79,16 +78,13 @@
           </a>
         </div>
         <div class="hero-social reveal-up delay-5">
-          <a href="https://github.com/[YOUR_GITHUB_USERNAME]" target="_blank" rel="noopener noreferrer" class="social-link" aria-label="GitHub Profile">
-            <i data-lucide="github"></i>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="social-link is-hidden" data-social="github" aria-label="GitHub Profile">
+            <i data-lucide="code-2"></i>
           </a>
-          <a href="https://linkedin.com/in/[YOUR_LINKEDIN_USERNAME]" target="_blank" rel="noopener noreferrer" class="social-link" aria-label="LinkedIn Profile">
-            <i data-lucide="linkedin"></i>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="social-link is-hidden" data-social="linkedin" aria-label="LinkedIn Profile">
+            <i data-lucide="external-link"></i>
           </a>
-          <a href="https://facebook.com/[YOUR_FACEBOOK_USERNAME]" target="_blank" rel="noopener noreferrer" class="social-link" aria-label="Facebook Profile">
-            <i data-lucide="facebook"></i>
-          </a>
-          <a href="mailto:[YOUR_EMAIL]" class="social-link" aria-label="Send Email">
+          <a href="#" class="social-link is-hidden" data-social="email" aria-label="Send Email">
             <i data-lucide="mail"></i>
           </a>
         </div>
@@ -111,14 +107,12 @@
           <div class="about-image-col">
             <div class="about-image-wrapper">
               <img
-                src="assets/images/profile.jpg"
                 alt="Profile photo of Saim Islam"
-                class="about-image"
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                class="about-image is-hidden"
               />
-              <div class="about-image-placeholder" style="display:none;">
+              <div class="about-image-placeholder">
                 <i data-lucide="user" class="placeholder-icon"></i>
-                <span>Add profile.jpg to assets/images/</span>
+                <span>Upload a profile image from the admin dashboard.</span>
               </div>
             </div>
           </div>
@@ -126,38 +120,22 @@
           <div class="about-content-col">
             <div class="about-block">
               <h3 class="about-block-title"><i data-lucide="graduation-cap"></i> Academic Background</h3>
-              <p>
-                I am a first-year student in the <strong>Department of Computer Science and Engineering (CSE)</strong>
-                at <strong>Chittagong University of Engineering and Technology (CUET)</strong>, Bangladesh.
-                My coursework covers data structures, algorithms, digital logic, and the fundamentals of programming.
-              </p>
+              <p id="profile-academic">Computer Science and Engineering · First Year · Chittagong University of Engineering and Technology</p>
             </div>
 
             <div class="about-block">
               <h3 class="about-block-title"><i data-lucide="code-2"></i> My Programming Journey</h3>
-              <p>
-                My journey began with <strong>C</strong>, where I learned the foundations of programming — memory,
-                pointers, and algorithms. I then moved to <strong>C++</strong> for object-oriented design and
-                competitive programming. Today I'm actively learning <strong>JavaScript</strong> and modern
-                web development to build interactive experiences.
-              </p>
+              <p id="profile-about">I am learning C, C++, and JavaScript, and exploring web development, software engineering, and research.</p>
             </div>
 
             <div class="about-block">
               <h3 class="about-block-title"><i data-lucide="heart"></i> Interests</h3>
-              <p>
-                I enjoy solving algorithmic problems, building tools, and reading about software architecture.
-                Outside of coding, I am curious about how systems work at a low level and how elegant APIs are designed.
-              </p>
+              <p id="profile-interests">My current interests include web development, software engineering, and research.</p>
             </div>
 
             <div class="about-block">
               <h3 class="about-block-title"><i data-lucide="target"></i> Future Goals</h3>
-              <p>
-                I aspire to contribute to open-source projects, conduct meaningful research in computer science,
-                and build software that solves real problems. Long-term, I am interested in software engineering,
-                systems programming, and academic research.
-              </p>
+              <p>As I continue learning, I look forward to sharing projects and research interests here.</p>
             </div>
           </div>
         </div>
@@ -172,7 +150,7 @@
           <h2 class="section-title">Skills</h2>
         </div>
         <div class="skills-grid" id="skills-grid">
-          <!-- Dynamically rendered from data/skills.js -->
+          <!-- Loaded from the portfolio API -->
         </div>
       </div>
     </section>
@@ -192,10 +170,10 @@
 
         <!-- Project Grid -->
         <div class="projects-grid" id="projects-grid" aria-live="polite">
-          <!-- Dynamically rendered from data/projects.js -->
+          <!-- Loaded from the portfolio API -->
         </div>
 
-        <p class="projects-empty" id="projects-empty" aria-live="polite" style="display:none;">
+        <p class="projects-empty is-hidden" id="projects-empty" aria-live="polite">
           No projects in this category yet. Check back soon!
         </p>
       </div>
@@ -209,7 +187,7 @@
           <h2 class="section-title">Research &amp; Technical Interests</h2>
         </div>
         <div class="research-grid" id="research-grid">
-          <!-- Dynamically rendered from data/achievements.js (research entries) -->
+          <!-- Loaded from the portfolio API -->
         </div>
 
         <div class="publications-block">
@@ -229,7 +207,7 @@
           <h2 class="section-title">Education</h2>
         </div>
         <div class="timeline" id="education-timeline">
-          <!-- Dynamically rendered from data/achievements.js (education entries) -->
+          <!-- Loaded from the portfolio API -->
         </div>
       </div>
     </section>
@@ -242,29 +220,11 @@
           <h2 class="section-title">Achievements</h2>
         </div>
         <div class="achievements-grid" id="achievements-grid">
-          <!-- Dynamically rendered from data/achievements.js -->
+          <!-- Loaded from the portfolio API -->
         </div>
         <p class="placeholder-note achievements-note" id="achievements-placeholder">
           Achievements, certificates, and contest results will be listed here as they are earned.
         </p>
-      </div>
-    </section>
-
-    <!-- ===================== BLOG ===================== -->
-    <section id="blog" class="section blog-section" aria-label="Blog and Articles">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-label">Learning in Public</span>
-          <h2 class="section-title">Blog &amp; Articles</h2>
-        </div>
-        <div class="blog-grid" id="blog-grid">
-          <!-- Future blog posts will appear here -->
-        </div>
-        <div class="blog-placeholder">
-          <i data-lucide="pencil-line" class="blog-placeholder-icon"></i>
-          <p>Technical articles and learning notes are coming soon.</p>
-          <span class="placeholder-note">Follow on GitHub or LinkedIn for updates.</span>
-        </div>
       </div>
     </section>
 
@@ -276,11 +236,26 @@
           <h2 class="section-title">Contact</h2>
         </div>
         <p class="contact-intro">
-          I'm always open to discussing projects, collaborations, research opportunities, or just a good conversation about code.
-          Reach out through any of the channels below.
+          Use this form to get in touch about programming, web development, software engineering, or research.
         </p>
-        <div class="contact-cards" id="contact-cards">
-          <!-- Dynamically rendered from data/achievements.js (contact entries) -->
+        <form class="contact-form" id="contact-form" novalidate>
+          <label for="contact-name">Your name</label>
+          <input id="contact-name" name="name" type="text" autocomplete="name" maxlength="100" required />
+          <label for="contact-email">Email address</label>
+          <input id="contact-email" name="email" type="email" autocomplete="email" maxlength="254" required />
+          <label for="contact-subject">Subject</label>
+          <input id="contact-subject" name="subject" type="text" maxlength="160" required />
+          <label for="contact-message">Message</label>
+          <textarea id="contact-message" name="message" rows="6" maxlength="5000" required></textarea>
+          <div class="contact-trap" aria-hidden="true">
+            <label for="contact-website">Leave this field empty</label>
+            <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+          </div>
+          <button class="btn btn-primary" type="submit" id="contact-submit">Send message</button>
+          <p class="form-notice" id="contact-notice" role="status" aria-live="polite"></p>
+        </form>
+        <div class="contact-cards" id="contact-cards" aria-label="Direct contact links">
+          <!-- Email and social links are populated from the public profile. -->
         </div>
       </div>
     </section>
@@ -291,28 +266,21 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p class="footer-copy">
-        &copy; <span id="footer-year"></span> <strong>Saim Islam</strong>. Built with care.
+        &copy; <span id="footer-year"></span> <strong id="footer-name">Saim Islam</strong>. Built with care.
       </p>
       <div class="footer-links">
-        <a href="https://github.com/[YOUR_GITHUB_USERNAME]" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
-          <i data-lucide="github"></i>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="is-hidden" data-social="github" aria-label="GitHub">
+          <i data-lucide="code-2"></i>
         </a>
-        <a href="https://linkedin.com/in/[YOUR_LINKEDIN_USERNAME]" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
-          <i data-lucide="linkedin"></i>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="is-hidden" data-social="linkedin" aria-label="LinkedIn">
+          <i data-lucide="external-link"></i>
         </a>
-        <a href="https://facebook.com/[YOUR_FACEBOOK_USERNAME]" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
-          <i data-lucide="facebook"></i>
-        </a>
+        <a href="/admin" aria-label="Admin dashboard">Admin</a>
       </div>
     </div>
   </footer>
 
   <!-- ===================== SCRIPTS ===================== -->
-  <!-- Data files must load before rendering scripts -->
-  <script src="data/projects.js"></script>
-  <script src="data/skills.js"></script>
-  <script src="data/achievements.js"></script>
-
   <!-- Core scripts -->
   <script src="js/theme.js"></script>
   <script src="js/navigation.js"></script>

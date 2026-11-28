@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Portfolio Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <main class="admin-shell">
+    <section class="login-panel" id="login-panel" aria-labelledby="login-title">
+      <a class="back-link" href="/">← View portfolio</a>
+      <p class="eyebrow">PRIVATE ADMIN</p>
+      <h1 id="login-title">Sign in</h1>
+      <p>Use your administrator account to manage your portfolio.</p>
+      <form id="login-form">
+        <label for="login-email">Email</label>
+        <input id="login-email" name="email" type="email" autocomplete="username" required />
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+        <button class="primary-button" type="submit">Sign in</button>
+        <p class="notice" id="login-notice" role="status"></p>
+      </form>
+    </section>
+
+    <section class="dashboard is-hidden" id="dashboard" aria-label="Admin dashboard">
+      <header class="topbar">
+        <div>
+          <a class="back-link" href="/">← View portfolio</a>
+          <h1>Portfolio Admin</h1>
+        </div>
+        <div class="account">
+          <span id="admin-email"></span>
+          <button class="quiet-button" id="logout-button" type="button">Sign out</button>
+        </div>
+      </header>
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button type="button" data-view="overview" class="active">Overview</button>
+        <button type="button" data-view="profile">Profile</button>
+        <button type="button" data-view="projects">Projects</button>
+        <button type="button" data-view="skills">Skills</button>
+        <button type="button" data-view="education">Education</button>
+        <button type="button" data-view="research">Research</button>
+        <button type="button" data-view="achievements">Achievements</button>
+        <button type="button" data-view="messages">Messages <span id="unread-count"></span></button>
+      </nav>
+      <p class="dashboard-notice" id="dashboard-notice" role="status" aria-live="polite"></p>
+      <div id="admin-content"></div>
+    </section>
+  </main>
+  <script src="/admin/admin.js" defer></script>
+</body>
+</html>
