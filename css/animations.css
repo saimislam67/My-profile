@@ -1,0 +1,261 @@
+/* =============================================================
+   PORTFOLIO — animations.css
+   Scroll-reveal, hover, and entrance animations.
+   Respects prefers-reduced-motion throughout.
+   ============================================================= */
+
+
+/* ----------------------------------------------------------------
+   1. SCROLL-REVEAL BASE STATES
+   Elements start in their "hidden" state; JS/GSAP transitions
+   them to visible. All transitions are defined here so GSAP
+   only needs to set the final state.
+   ---------------------------------------------------------------- */
+.reveal-up,
+.reveal-fade,
+.reveal-left,
+.reveal-right {
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+.reveal-up    { transform: translateY(28px); }
+.reveal-left  { transform: translateX(-28px); }
+.reveal-right { transform: translateX(28px); }
+.reveal-fade  { transform: none; }
+
+/* After animation completes, clean up will-change */
+.animated {
+  will-change: auto;
+}
+
+
+/* ----------------------------------------------------------------
+   2. STAGGERED DELAY HELPERS (for hero entrance)
+   ---------------------------------------------------------------- */
+.delay-1 { animation-delay: 0.1s; }
+.delay-2 { animation-delay: 0.2s; }
+.delay-3 { animation-delay: 0.3s; }
+.delay-4 { animation-delay: 0.4s; }
+.delay-5 { animation-delay: 0.5s; }
+
+
+/* ----------------------------------------------------------------
+   3. HERO ENTRANCE (CSS animation, not GSAP)
+   ---------------------------------------------------------------- */
+@keyframes heroFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hero elements are animated via GSAP; CSS fallback for no-JS */
+.no-js .reveal-up,
+.no-js .reveal-fade {
+  opacity: 1;
+  transform: none;
+}
+
+
+/* ----------------------------------------------------------------
+   4. NAV LINK HOVER UNDERLINE (pure CSS)
+   ---------------------------------------------------------------- */
+.nav-link {
+  transition: color 0.15s ease;
+}
+
+.nav-link::after {
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+
+/* ----------------------------------------------------------------
+   5. CARD HOVER — subtle lift
+   (defined here as micro-animation complement to style.css)
+   ---------------------------------------------------------------- */
+.project-card,
+.about-block,
+.skill-category-card,
+.research-card,
+.achievement-card,
+.contact-card,
+.timeline-card {
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+
+.project-card:hover {
+  transform: translateY(-4px);
+}
+
+
+/* ----------------------------------------------------------------
+   6. BUTTON MICRO-INTERACTIONS
+   ---------------------------------------------------------------- */
+.btn {
+  transition:
+    background-color 0.2s ease,
+    border-color     0.2s ease,
+    color            0.2s ease,
+    transform        0.2s ease,
+    box-shadow       0.2s ease;
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+
+/* ----------------------------------------------------------------
+   7. FILTER BUTTON ACTIVE TRANSITION
+   ---------------------------------------------------------------- */
+.filter-btn {
+  transition:
+    color            0.2s ease,
+    border-color     0.2s ease,
+    background-color 0.2s ease;
+}
+
+
+/* ----------------------------------------------------------------
+   8. SKILL TAG HOVER
+   ---------------------------------------------------------------- */
+.skill-tag {
+  transition:
+    color            0.15s ease,
+    border-color     0.15s ease,
+    background-color 0.15s ease;
+}
+
+
+/* ----------------------------------------------------------------
+   9. THEME TRANSITION (smooth color swap)
+   ---------------------------------------------------------------- */
+body,
+.nav-header,
+.about-block,
+.project-card,
+.skill-category-card,
+.contact-card,
+.timeline-card,
+.research-card,
+.achievement-card,
+.site-footer {
+  transition:
+    background-color 0.35s ease,
+    border-color     0.35s ease,
+    color            0.2s ease;
+}
+
+
+/* ----------------------------------------------------------------
+   10. PAGE LOADER FADE (optional — triggered by JS)
+   ---------------------------------------------------------------- */
+.page-ready body {
+  animation: none;
+}
+
+
+/* ----------------------------------------------------------------
+   11. SECTION FADE-IN via IntersectionObserver
+   Classes added by animations.js
+   ---------------------------------------------------------------- */
+.in-view.reveal-up,
+.in-view.reveal-left,
+.in-view.reveal-right,
+.in-view.reveal-fade {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity   0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+
+/* ----------------------------------------------------------------
+   12. STAGGERED CHILDREN (applied by animations.js)
+   ---------------------------------------------------------------- */
+.stagger-children > * {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity   0.5s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.stagger-children.in-view > * {
+  opacity: 1;
+  transform: none;
+}
+
+/* Each child gets a 60ms incremental delay via JS inline style */
+
+
+/* ----------------------------------------------------------------
+   13. TYPED CURSOR BLINK
+   ---------------------------------------------------------------- */
+.typed-cursor {
+  animation: cursorBlink 0.9s step-start infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+
+/* ----------------------------------------------------------------
+   14. SCROLL HINT BOUNCE
+   ---------------------------------------------------------------- */
+.hero-scroll-hint {
+  animation: scrollHintBounce 2.4s ease-in-out infinite;
+}
+
+@keyframes scrollHintBounce {
+  0%, 100% { transform: translateX(-50%) translateY(0);   opacity: 0.5; }
+  50%       { transform: translateX(-50%) translateY(8px); opacity: 1; }
+}
+
+
+/* ----------------------------------------------------------------
+   15. REDUCED MOTION — override everything
+   ---------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration:   0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration:  0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal-up,
+  .reveal-left,
+  .reveal-right,
+  .reveal-fade {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .stagger-children > * {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .typed-cursor {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .hero-scroll-hint {
+    animation: none !important;
+  }
+}

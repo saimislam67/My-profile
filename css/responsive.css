@@ -1,0 +1,251 @@
+/* =============================================================
+   PORTFOLIO — responsive.css
+   Media queries for tablet and mobile layouts.
+   Breakpoints: 1024px (tablet), 768px (mobile-lg), 480px (mobile-sm)
+   ============================================================= */
+
+
+/* ----------------------------------------------------------------
+   1. TABLET — 1024px and below
+   ---------------------------------------------------------------- */
+@media (max-width: 1024px) {
+
+  :root {
+    --section-gap: 5rem;
+  }
+
+  /* About grid: single column */
+  .about-grid {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+  }
+
+  .about-image-col {
+    max-width: 240px;
+    margin: 0 auto;
+  }
+
+  /* Projects: 2-col cap */
+  .projects-grid {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+}
+
+
+/* ----------------------------------------------------------------
+   2. MOBILE-LARGE — 768px and below
+   ---------------------------------------------------------------- */
+@media (max-width: 768px) {
+
+  :root {
+    --section-gap: 4rem;
+    --nav-height: 56px;
+  }
+
+  /* ---- Navigation ---- */
+  .nav-hamburger {
+    display: flex;
+  }
+
+  .nav-links {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(80vw, 300px);
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 2rem 1.5rem;
+    background: var(--bg-card);
+    border-left: 1px solid var(--border);
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 999;
+    box-shadow: var(--shadow-md);
+  }
+
+  .nav-links.open {
+    transform: translateX(0);
+  }
+
+  .nav-link {
+    font-size: 1rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .nav-link::after {
+    display: none;
+  }
+
+  /* ---- Hero ---- */
+  .hero-name {
+    font-size: clamp(2rem, 10vw, 3rem);
+  }
+
+  .hero-buttons {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .hero-buttons .btn {
+    width: 100%;
+    max-width: 260px;
+    justify-content: center;
+  }
+
+  /* ---- Section Headers ---- */
+  .section-title {
+    margin-bottom: 2rem;
+  }
+
+  /* ---- About ---- */
+  .about-image-col {
+    max-width: 180px;
+  }
+
+  .about-block {
+    padding: 1.25rem;
+  }
+
+  /* ---- Skills ---- */
+  .skills-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* ---- Projects ---- */
+  .projects-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .project-filters {
+    gap: 0.4rem;
+  }
+
+  /* ---- Research ---- */
+  .research-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* ---- Timeline ---- */
+  .timeline::before {
+    left: 16px;
+  }
+
+  .timeline-item {
+    padding-left: 50px;
+  }
+
+  .timeline-dot {
+    left: 7px;
+    width: 18px;
+    height: 18px;
+  }
+
+  /* ---- Achievements ---- */
+  .achievements-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* ---- Contact ---- */
+  .contact-cards {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+
+  /* ---- Footer ---- */
+  .footer-inner {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+}
+
+
+/* ----------------------------------------------------------------
+   3. MOBILE-SMALL — 480px and below
+   ---------------------------------------------------------------- */
+@media (max-width: 480px) {
+
+  :root {
+    --container-pad: 1rem;
+    --section-gap: 3rem;
+  }
+
+  /* Hero adjustments */
+  .hero-greeting {
+    font-size: 0.875rem;
+  }
+
+  .hero-description {
+    font-size: 0.875rem;
+  }
+
+  .hero-title {
+    font-size: 1rem;
+  }
+
+  /* Section label */
+  .section-label {
+    font-size: 0.7rem;
+  }
+
+  /* Project card body */
+  .project-card-body {
+    padding: 1rem;
+  }
+
+  /* Contact cards: single col */
+  .contact-cards {
+    grid-template-columns: 1fr;
+  }
+
+  /* About image */
+  .about-image-col {
+    max-width: 150px;
+  }
+
+  /* Timeline */
+  .timeline-card {
+    padding: 1rem 1.25rem;
+  }
+
+  /* Research */
+  .publications-block {
+    padding: 1.25rem;
+  }
+}
+
+
+/* ----------------------------------------------------------------
+   4. PRINT STYLES (bonus)
+   ---------------------------------------------------------------- */
+@media print {
+  .nav-header,
+  .hero-scroll-hint,
+  .hero-buttons,
+  .hero-social,
+  .project-filters,
+  .project-card-actions,
+  .theme-toggle,
+  .nav-hamburger,
+  .site-footer {
+    display: none !important;
+  }
+
+  body {
+    background: white;
+    color: black;
+  }
+
+  .section {
+    page-break-inside: avoid;
+  }
+
+  .about-grid,
+  .skills-grid,
+  .projects-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

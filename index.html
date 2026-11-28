@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Personal developer portfolio — Computer Science student at CUET with interests in C, C++, JavaScript, Web Development, and Software Engineering." />
+  <meta name="author" content="Saim Islam" />
+  <meta property="og:title" content="Saim Islam — Developer Portfolio" />
+  <meta property="og:description" content="Personal portfolio of Saim Islam, CSE student at CUET." />
+  <meta property="og:type" content="website" />
+  <title>Saim Islam — Developer Portfolio</title>
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/animations.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js" defer></script>
+  <!-- GSAP + ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+</head>
+<body class="dark-theme" data-theme="dark">
+
+  <!-- ===================== NAVIGATION ===================== -->
+  <header class="nav-header" id="nav-header">
+    <nav class="nav-container" role="navigation" aria-label="Main navigation">
+      <a href="#home" class="nav-logo" aria-label="Go to home">
+        <span class="logo-text">Saim Islam</span>
+      </a>
+
+      <ul class="nav-links" id="nav-links" role="list">
+        <li><a href="#home"         class="nav-link" data-section="home">Home</a></li>
+        <li><a href="#about"        class="nav-link" data-section="about">About</a></li>
+        <li><a href="#skills"       class="nav-link" data-section="skills">Skills</a></li>
+        <li><a href="#projects"     class="nav-link" data-section="projects">Projects</a></li>
+        <li><a href="#research"     class="nav-link" data-section="research">Research</a></li>
+        <li><a href="#achievements" class="nav-link" data-section="achievements">Achievements</a></li>
+        <li><a href="#contact"      class="nav-link" data-section="contact">Contact</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark/light mode" title="Toggle theme">
+          <i data-lucide="sun" class="icon-sun"></i>
+          <i data-lucide="moon" class="icon-moon"></i>
+        </button>
+        <button class="nav-hamburger" id="nav-hamburger" aria-label="Open navigation menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Mobile Navigation Overlay -->
+  <div class="nav-overlay" id="nav-overlay" aria-hidden="true"></div>
+
+  <main>
+
+    <!-- ===================== HERO ===================== -->
+    <section id="home" class="section hero-section" aria-label="Hero">
+      <div class="hero-content">
+        <p class="hero-greeting reveal-up">Hello, I'm</p>
+        <h1 class="hero-name reveal-up delay-1">Saim Islam</h1>
+        <h2 class="hero-title reveal-up delay-2">
+          <span class="typed-text" id="typed-text"></span><span class="typed-cursor">|</span>
+        </h2>
+        <p class="hero-description reveal-up delay-3">
+          First-year CSE student at <strong>Chittagong University of Engineering and Technology (CUET)</strong>.
+          Passionate about building things with code — from low-level C/C++ programs to modern web interfaces.
+          Currently exploring software engineering, web development, and research.
+        </p>
+        <div class="hero-buttons reveal-up delay-4">
+          <a href="#projects" class="btn btn-primary">
+            <i data-lucide="folder-open"></i> Explore Projects
+          </a>
+          <a href="#contact" class="btn btn-outline">
+            <i data-lucide="mail"></i> Contact Me
+          </a>
+        </div>
+        <div class="hero-social reveal-up delay-5">
+          <a href="https://github.com/[YOUR_GITHUB_USERNAME]" target="_blank" rel="noopener noreferrer" class="social-link" aria-label="GitHub Profile">
+            <i data-lucide="github"></i>
+          </a>
+          <a href="https://linkedin.com/in/[YOUR_LINKEDIN_USERNAME]" target="_blank" rel="noopener noreferrer" class="social-link" aria-label="LinkedIn Profile">
+            <i data-lucide="linkedin"></i>
+          </a>
+          <a href="https://facebook.com/[YOUR_FACEBOOK_USERNAME]" target="_blank" rel="noopener noreferrer" class="social-link" aria-label="Facebook Profile">
+            <i data-lucide="facebook"></i>
+          </a>
+          <a href="mailto:[YOUR_EMAIL]" class="social-link" aria-label="Send Email">
+            <i data-lucide="mail"></i>
+          </a>
+        </div>
+      </div>
+      <div class="hero-scroll-hint" aria-hidden="true">
+        <span>scroll</span>
+        <i data-lucide="chevron-down"></i>
+      </div>
+    </section>
+
+    <!-- ===================== ABOUT ===================== -->
+    <section id="about" class="section about-section" aria-label="About Me">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Who I Am</span>
+          <h2 class="section-title">About Me</h2>
+        </div>
+
+        <div class="about-grid">
+          <div class="about-image-col">
+            <div class="about-image-wrapper">
+              <img
+                src="assets/images/profile.jpg"
+                alt="Profile photo of Saim Islam"
+                class="about-image"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+              />
+              <div class="about-image-placeholder" style="display:none;">
+                <i data-lucide="user" class="placeholder-icon"></i>
+                <span>Add profile.jpg to assets/images/</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="about-content-col">
+            <div class="about-block">
+              <h3 class="about-block-title"><i data-lucide="graduation-cap"></i> Academic Background</h3>
+              <p>
+                I am a first-year student in the <strong>Department of Computer Science and Engineering (CSE)</strong>
+                at <strong>Chittagong University of Engineering and Technology (CUET)</strong>, Bangladesh.
+                My coursework covers data structures, algorithms, digital logic, and the fundamentals of programming.
+              </p>
+            </div>
+
+            <div class="about-block">
+              <h3 class="about-block-title"><i data-lucide="code-2"></i> My Programming Journey</h3>
+              <p>
+                My journey began with <strong>C</strong>, where I learned the foundations of programming — memory,
+                pointers, and algorithms. I then moved to <strong>C++</strong> for object-oriented design and
+                competitive programming. Today I'm actively learning <strong>JavaScript</strong> and modern
+                web development to build interactive experiences.
+              </p>
+            </div>
+
+            <div class="about-block">
+              <h3 class="about-block-title"><i data-lucide="heart"></i> Interests</h3>
+              <p>
+                I enjoy solving algorithmic problems, building tools, and reading about software architecture.
+                Outside of coding, I am curious about how systems work at a low level and how elegant APIs are designed.
+              </p>
+            </div>
+
+            <div class="about-block">
+              <h3 class="about-block-title"><i data-lucide="target"></i> Future Goals</h3>
+              <p>
+                I aspire to contribute to open-source projects, conduct meaningful research in computer science,
+                and build software that solves real problems. Long-term, I am interested in software engineering,
+                systems programming, and academic research.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SKILLS ===================== -->
+    <section id="skills" class="section skills-section" aria-label="Skills">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">What I Know</span>
+          <h2 class="section-title">Skills</h2>
+        </div>
+        <div class="skills-grid" id="skills-grid">
+          <!-- Dynamically rendered from data/skills.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== PROJECTS ===================== -->
+    <section id="projects" class="section projects-section" aria-label="Projects">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">What I've Built</span>
+          <h2 class="section-title">Projects</h2>
+        </div>
+
+        <!-- Category Filter -->
+        <div class="project-filters" id="project-filters" role="group" aria-label="Filter projects by category">
+          <!-- Dynamically rendered from project categories -->
+        </div>
+
+        <!-- Project Grid -->
+        <div class="projects-grid" id="projects-grid" aria-live="polite">
+          <!-- Dynamically rendered from data/projects.js -->
+        </div>
+
+        <p class="projects-empty" id="projects-empty" aria-live="polite" style="display:none;">
+          No projects in this category yet. Check back soon!
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== RESEARCH ===================== -->
+    <section id="research" class="section research-section" aria-label="Research and Technical Interests">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Exploration & Curiosity</span>
+          <h2 class="section-title">Research &amp; Technical Interests</h2>
+        </div>
+        <div class="research-grid" id="research-grid">
+          <!-- Dynamically rendered from data/achievements.js (research entries) -->
+        </div>
+
+        <div class="publications-block">
+          <h3 class="subsection-title"><i data-lucide="book-open"></i> Publications</h3>
+          <p class="placeholder-note">
+            Publications will appear here as they become available. No publications yet.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== EDUCATION ===================== -->
+    <section id="education" class="section education-section" aria-label="Education">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Academic Path</span>
+          <h2 class="section-title">Education</h2>
+        </div>
+        <div class="timeline" id="education-timeline">
+          <!-- Dynamically rendered from data/achievements.js (education entries) -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ACHIEVEMENTS ===================== -->
+    <section id="achievements" class="section achievements-section" aria-label="Achievements">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Milestones</span>
+          <h2 class="section-title">Achievements</h2>
+        </div>
+        <div class="achievements-grid" id="achievements-grid">
+          <!-- Dynamically rendered from data/achievements.js -->
+        </div>
+        <p class="placeholder-note achievements-note" id="achievements-placeholder">
+          Achievements, certificates, and contest results will be listed here as they are earned.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== BLOG ===================== -->
+    <section id="blog" class="section blog-section" aria-label="Blog and Articles">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Learning in Public</span>
+          <h2 class="section-title">Blog &amp; Articles</h2>
+        </div>
+        <div class="blog-grid" id="blog-grid">
+          <!-- Future blog posts will appear here -->
+        </div>
+        <div class="blog-placeholder">
+          <i data-lucide="pencil-line" class="blog-placeholder-icon"></i>
+          <p>Technical articles and learning notes are coming soon.</p>
+          <span class="placeholder-note">Follow on GitHub or LinkedIn for updates.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== CONTACT ===================== -->
+    <section id="contact" class="section contact-section" aria-label="Contact">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Let's Connect</span>
+          <h2 class="section-title">Contact</h2>
+        </div>
+        <p class="contact-intro">
+          I'm always open to discussing projects, collaborations, research opportunities, or just a good conversation about code.
+          Reach out through any of the channels below.
+        </p>
+        <div class="contact-cards" id="contact-cards">
+          <!-- Dynamically rendered from data/achievements.js (contact entries) -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================== FOOTER ===================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-copy">
+        &copy; <span id="footer-year"></span> <strong>Saim Islam</strong>. Built with care.
+      </p>
+      <div class="footer-links">
+        <a href="https://github.com/[YOUR_GITHUB_USERNAME]" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+          <i data-lucide="github"></i>
+        </a>
+        <a href="https://linkedin.com/in/[YOUR_LINKEDIN_USERNAME]" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
+          <i data-lucide="linkedin"></i>
+        </a>
+        <a href="https://facebook.com/[YOUR_FACEBOOK_USERNAME]" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+          <i data-lucide="facebook"></i>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================== SCRIPTS ===================== -->
+  <!-- Data files must load before rendering scripts -->
+  <script src="data/projects.js"></script>
+  <script src="data/skills.js"></script>
+  <script src="data/achievements.js"></script>
+
+  <!-- Core scripts -->
+  <script src="js/theme.js"></script>
+  <script src="js/navigation.js"></script>
+  <script src="js/projects.js"></script>
+  <script src="js/animations.js"></script>
+  <script src="js/main.js"></script>
+
+</body>
+</html>
