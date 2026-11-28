@@ -201,14 +201,31 @@
 
   function renderResearch(entries) {
     var root = document.getElementById('research-grid');
-    entries.forEach(function (entry) {
+    var projectsAndInterests = entries.filter(function (entry) { return entry.type !== 'publication'; });
+    projectsAndInterests.forEach(function (entry) {
       var card = element('article', 'research-card reveal-up');
       var iconBox = element('div', 'research-card-icon');
       iconBox.appendChild(icon(entry.icon));
       card.appendChild(iconBox);
+      if (entry.type === 'project') {
+        card.appendChild(element('span', 'research-entry-type', 'Research project'));
+      }
       card.appendChild(element('h3', 'research-card-title', entry.title));
       card.appendChild(element('p', 'research-card-desc', entry.description));
+      addExternalLink(card, entry.url, 'View project', 'external-link');
       root.appendChild(card);
+    });
+
+    var publications = entries.filter(function (entry) { return entry.type === 'publication'; });
+    var publicationRoot = document.getElementById('publications-grid');
+    var placeholder = document.getElementById('publications-placeholder');
+    placeholder.classList.toggle('is-hidden', publications.length > 0);
+    publications.forEach(function (entry) {
+      var item = element('article', 'publication-entry');
+      item.appendChild(element('h4', '', entry.title));
+      if (entry.description) item.appendChild(element('p', '', entry.description));
+      addExternalLink(item, entry.url, 'Read publication', 'external-link');
+      publicationRoot.appendChild(item);
     });
   }
 
@@ -225,6 +242,19 @@
       body.appendChild(element('p', 'achievement-body-title', entry.title));
       if (entry.description) body.appendChild(element('p', 'achievement-body-desc', entry.description));
       if (entry.date) body.appendChild(element('p', 'achievement-body-date', entry.date));
+      var certificateUrl = safeImage(entry.image);
+      if (certificateUrl) {
+        var certificate = element('a', 'achievement-certificate');
+        certificate.href = certificateUrl;
+        certificate.target = '_blank';
+        certificate.rel = 'noopener noreferrer';
+        var image = element('img');
+        image.src = certificateUrl;
+        image.alt = 'Certificate for ' + entry.title;
+        image.loading = 'lazy';
+        certificate.appendChild(image);
+        body.appendChild(certificate);
+      }
       card.appendChild(body);
       root.appendChild(card);
     });

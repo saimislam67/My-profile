@@ -929,6 +929,36 @@ button {
   padding: 2rem;
 }
 
+.publications-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.publication-entry {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.publication-entry h4 {
+  margin-bottom: 0.35rem;
+  color: var(--text-primary);
+}
+
+.publication-entry p {
+  margin-bottom: 0.65rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.research-entry-type {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 
 /* ----------------------------------------------------------------
    12. EDUCATION / TIMELINE
@@ -1067,6 +1097,21 @@ button {
   font-size: 0.72rem;
   color: var(--text-muted);
   margin-top: 0.3rem;
+}
+
+.achievement-certificate {
+  display: block;
+  max-width: 240px;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.achievement-certificate img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
 }
 
 .achievements-note {

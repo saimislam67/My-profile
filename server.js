@@ -222,8 +222,10 @@ app.get('/api/public', (req, res) => {
     projects,
     skills: Array.from(groupedSkills.values()),
     education: db.prepare('SELECT institution, degree, date, detail, current FROM education ORDER BY sort_order, id').all(),
-    research: db.prepare('SELECT title, description, icon FROM research ORDER BY sort_order, id').all(),
-    achievements: db.prepare('SELECT title, description, icon, date FROM achievements ORDER BY id DESC').all()
+    research: db.prepare(`SELECT title, description, icon, type, url
+      FROM research WHERE published = 1 ORDER BY sort_order, id`).all(),
+    achievements: db.prepare(`SELECT title, description, icon, date, image
+      FROM achievements WHERE published = 1 ORDER BY id DESC`).all()
   });
 });
 
@@ -342,8 +344,16 @@ const collectionConfig = {
   },
   skills: { table: 'skills', fields: ['category', 'name', 'icon', 'sort_order'], required: ['category', 'name'] },
   education: { table: 'education', fields: ['institution', 'degree', 'date', 'detail', 'current', 'sort_order'], required: ['institution', 'degree'] },
-  research: { table: 'research', fields: ['title', 'description', 'icon', 'sort_order'], required: ['title'] },
-  achievements: { table: 'achievements', fields: ['title', 'description', 'icon', 'date'], required: ['title'] }
+  research: {
+    table: 'research',
+    fields: ['title', 'description', 'icon', 'type', 'url', 'published', 'sort_order'],
+    required: ['title']
+  },
+  achievements: {
+    table: 'achievements',
+    fields: ['title', 'description', 'icon', 'date', 'image', 'published'],
+    required: ['title']
+  }
 };
 
 function normalizeRecord(collection, body) {
@@ -376,6 +386,12 @@ function normalizeRecord(collection, body) {
     for (const field of ['github', 'demo']) if (record[field] && !validPublicUrl(record[field])) return null;
     if (record.image && !validImageReference(record.image)) return null;
   }
+  if (collection === 'research') {
+    if (!record.type) record.type = 'interest';
+    if (!['interest', 'project', 'publication'].includes(record.type)) return null;
+    if (record.url && !validPublicUrl(record.url)) return null;
+  }
+  if (collection === 'achievements' && record.image && !validImageReference(record.image)) return null;
   return record;
 }
 
@@ -530,20 +546,45 @@ app.post('/api/admin/upload', requireAdmin, requireCsrf, upload.single('image'),
   }
 });
 
-app.use('/uploads', express.static(UPLOAD_DIR, {
-  dotfiles: 'deny',
-  index: false,
-  maxAge: isProduction ? '1d' : 0,
-  setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff')
-}));
+app.get('/uploads/:filename', (req, res, next) => {
+  const filename = req.params.filename;
+  if (!/^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/i.test(filename)) {
+    return res.status(404).end();
+  }
+  const media = db.prepare('SELECT mime_type FROM media WHERE filename = ?').get(filename);
+  if (!media) return res.status(404).end();
+
+  const publicUrl = `/uploads/${filename}`;
+  const publicReference = db.prepare(`SELECT
+    EXISTS (SELECT 1 FROM profile WHERE image = ?) OR
+    EXISTS (SELECT 1 FROM projects WHERE image = ? AND published = 1) OR
+    EXISTS (SELECT 1 FROM achievements WHERE image = ? AND published = 1) AS is_public`)
+    .get(publicUrl, publicUrl, publicUrl).is_public;
+  if (!publicReference && !req.session.adminId) return res.status(404).end();
+
+  res.type(media.mime_type);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', publicReference ? 'public, max-age=86400' : 'private, no-store');
+  res.sendFile(path.join(UPLOAD_DIR, filename), (error) => {
+    if (error) next(error);
+  });
+});
 for (const directory of ['css', 'js', 'assets']) {
   app.use(`/${directory}`, express.static(path.join(ROOT, directory), { dotfiles: 'deny', index: false }));
 }
-app.use('/admin', express.static(path.join(ROOT, 'admin'), { dotfiles: 'deny', index: false }));
 app.get('/', (_req, res) => res.sendFile(path.join(ROOT, 'index.html')));
 app.get('/index.html', (_req, res) => res.sendFile(path.join(ROOT, 'index.html')));
-app.get('/admin', (_req, res) => res.sendFile(path.join(ROOT, 'admin', 'index.html')));
-app.get('/admin/', (_req, res) => res.sendFile(path.join(ROOT, 'admin', 'index.html')));
+app.get('/admin/login', (req, res) => {
+  if (req.session.adminId) return res.redirect('/admin');
+  res.sendFile(path.join(ROOT, 'admin', 'index.html'));
+});
+app.get('/admin', (req, res) => {
+  if (!req.session.adminId) return res.redirect('/admin/login');
+  res.sendFile(path.join(ROOT, 'admin', 'index.html'));
+});
+app.get('/admin/', (req, res) => res.redirect('/admin'));
+app.get('/admin/admin.css', (_req, res) => res.sendFile(path.join(ROOT, 'admin', 'admin.css')));
+app.get('/admin/admin.js', (_req, res) => res.sendFile(path.join(ROOT, 'admin', 'admin.js')));
 
 app.use((error, _req, res, _next) => {
   if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {

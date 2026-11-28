@@ -52,7 +52,7 @@ Start the app:
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the public site and [http://localhost:3000/admin](http://localhost:3000/admin) for the dashboard. Use the email and password supplied during admin setup.
+Open [http://localhost:3000](http://localhost:3000) for the public site. Sign in at [http://localhost:3000/admin/login](http://localhost:3000/admin/login); successful login opens the protected [http://localhost:3000/admin](http://localhost:3000/admin) dashboard. Direct unauthenticated visits to `/admin` redirect to `/admin/login`. Use the email and password supplied during admin setup.
 
 For iterative development, use `npm run dev`. The app uses the `PORT` environment variable (3000 by default).
 
@@ -62,10 +62,10 @@ For iterative development, use `npm run dev`. The app uses the `PORT` environmen
 2. Select **Projects**, add a project, and optionally upload its screenshot.
 3. Keep **Published** unchecked to save a draft. Check it to show the project publicly. Changes are read from the database, so refresh the public page to see updates.
 4. Manage the profile and contact links under **Profile**; visitors only see public contact details entered there.
-5. Add and organize skills, education, research interests, and achievements from their respective dashboard sections.
+5. Add and organize skills, education, research interests, research projects, publications, and achievements from their respective dashboard sections. Use the publication controls to keep drafts off the public site; achievement entries can include uploaded certificate images.
 6. Read, mark read/unread, or delete incoming messages under **Messages**.
 
-All content edits are stored in SQLite, not browser storage. Project images must be JPG, PNG, WebP, or GIF and no larger than 5 MB.
+All content edits are stored in SQLite, not browser storage. Uploaded images must be JPG, PNG, WebP, or GIF and no larger than 5 MB. Uploaded media remains private unless linked from a published public entry.
 
 ## Email notifications
 
@@ -122,7 +122,7 @@ npm test
 npm run check
 ```
 
-The integration test creates a temporary database and admin, exercises public and protected API behavior, verifies contact and upload handling, and removes its temporary files.
+The integration test creates a temporary database and admin, exercises login/logout and protected routes, edits portfolio entries, checks publication sync and restart persistence, verifies private/public image access, and tests contact-message handling.
 
 ## Deployment
 

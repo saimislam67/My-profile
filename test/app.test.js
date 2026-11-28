@@ -90,6 +90,12 @@ test('single-admin portfolio API persists content and protects private actions',
   assert.equal(portfolio.profile.name, 'Saim Islam');
   assert.ok(portfolio.skills.some((group) => group.skills.includes('C++')));
 
+  response = await fetch(base + '/admin', { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/admin/login');
+  response = await fetch(base + '/admin/login');
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Sign in/);
   response = await fetch(base + '/api/admin/projects');
   assert.equal(response.status, 401);
   assert.equal((await fetch(base + '/server/migrations/001_initial.sql')).status, 404);
@@ -115,6 +121,11 @@ test('single-admin portfolio API persists content and protects private actions',
   assert.equal(response.status, 200);
   cookie = setCookie(response);
   csrf = (await json(response)).csrfToken;
+  response = await fetch(base + '/admin', { headers: { Cookie: cookie } });
+  assert.equal(response.status, 200);
+  response = await fetch(base + '/admin/login', { headers: { Cookie: cookie }, redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/admin');
 
   response = await fetch(base + '/api/admin/profile', {
     method: 'PUT',
@@ -143,6 +154,56 @@ test('single-admin portfolio API persists content and protects private actions',
   const skillId = (await json(response)).id;
   portfolio = await (await fetch(base + '/api/public')).json();
   assert.ok(portfolio.skills.some((group) => group.skills.includes('Test skill')));
+
+  response = await fetch(base + '/api/admin/education', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
+    body: JSON.stringify({
+      institution: 'Test University',
+      degree: 'Computer Science',
+      date: '2026',
+      detail: 'Test entry',
+      current: false,
+      sort_order: 1
+    })
+  });
+  assert.equal(response.status, 201);
+  const educationId = (await json(response)).id;
+
+  response = await fetch(base + '/api/admin/research', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
+    body: JSON.stringify({
+      type: 'publication',
+      title: 'Test publication',
+      description: 'An unpublished test publication.',
+      icon: 'book-open',
+      url: 'https://example.test/publication',
+      published: false,
+      sort_order: 0
+    })
+  });
+  assert.equal(response.status, 201);
+  const researchId = (await json(response)).id;
+  portfolio = await (await fetch(base + '/api/public')).json();
+  assert.ok(!portfolio.research.some((entry) => entry.title === 'Test publication'));
+
+  response = await fetch(base + `/api/admin/research/${researchId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
+    body: JSON.stringify({
+      type: 'publication',
+      title: 'Published test publication',
+      description: 'Now published.',
+      icon: 'book-open',
+      url: 'https://example.test/publication',
+      published: true,
+      sort_order: 0
+    })
+  });
+  assert.equal(response.status, 200);
+  portfolio = await (await fetch(base + '/api/public')).json();
+  assert.ok(portfolio.research.some((entry) => entry.title === 'Published test publication'));
 
   response = await fetch(base + '/api/admin/projects', {
     method: 'POST',
@@ -217,6 +278,45 @@ test('single-admin portfolio API persists content and protects private actions',
   assert.equal(response.status, 201);
   const imageUrl = (await json(response)).url;
   assert.match(imageUrl, /^\/uploads\/[a-f0-9-]+\.png$/);
+  response = await fetch(base + imageUrl);
+  assert.equal(response.status, 404, 'unpublished and unreferenced uploads must not be public');
+  response = await fetch(base + imageUrl, { headers: { Cookie: cookie } });
+  assert.equal(response.status, 200, 'the admin can access uploaded media');
+
+  response = await fetch(base + '/api/admin/achievements', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
+    body: JSON.stringify({
+      title: 'Test certificate',
+      description: 'Certificate visibility test.',
+      icon: 'award',
+      date: '2026',
+      image: imageUrl,
+      published: false
+    })
+  });
+  assert.equal(response.status, 201);
+  const achievementId = (await json(response)).id;
+  portfolio = await (await fetch(base + '/api/public')).json();
+  assert.ok(!portfolio.achievements.some((item) => item.title === 'Test certificate'));
+
+  response = await fetch(base + `/api/admin/achievements/${achievementId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
+    body: JSON.stringify({
+      title: 'Published test certificate',
+      description: 'Certificate visibility test.',
+      icon: 'award',
+      date: '2026',
+      image: imageUrl,
+      published: true
+    })
+  });
+  assert.equal(response.status, 200);
+  portfolio = await (await fetch(base + '/api/public')).json();
+  assert.ok(portfolio.achievements.some((item) => item.title === 'Published test certificate'));
+  response = await fetch(base + imageUrl);
+  assert.equal(response.status, 200, 'published certificate media is visible publicly');
 
   await stopServer();
   await startServer();
@@ -230,6 +330,21 @@ test('single-admin portfolio API persists content and protects private actions',
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
     body: JSON.stringify({ is_read: true })
+  });
+  assert.equal(response.status, 200);
+  response = await fetch(base + `/api/admin/education/${educationId}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookie, 'X-CSRF-Token': csrf }
+  });
+  assert.equal(response.status, 200);
+  response = await fetch(base + `/api/admin/research/${researchId}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookie, 'X-CSRF-Token': csrf }
+  });
+  assert.equal(response.status, 200);
+  response = await fetch(base + `/api/admin/achievements/${achievementId}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookie, 'X-CSRF-Token': csrf }
   });
   assert.equal(response.status, 200);
   response = await fetch(base + `/api/admin/projects/${projectId}`, {
@@ -250,4 +365,7 @@ test('single-admin portfolio API persists content and protects private actions',
   assert.equal(response.status, 200);
   response = await fetch(base + '/api/admin/messages', { headers: { Cookie: cookie } });
   assert.equal(response.status, 401);
+  response = await fetch(base + '/admin', { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/admin/login');
 });

@@ -25,28 +25,37 @@
     </section>
 
     <section class="dashboard is-hidden" id="dashboard" aria-label="Admin dashboard">
-      <header class="topbar">
-        <div>
-          <a class="back-link" href="/">← View portfolio</a>
-          <h1>Portfolio Admin</h1>
-        </div>
-        <div class="account">
-          <span id="admin-email"></span>
-          <button class="quiet-button" id="logout-button" type="button">Sign out</button>
-        </div>
-      </header>
-      <nav class="tabs" aria-label="Dashboard sections">
-        <button type="button" data-view="overview" class="active">Overview</button>
-        <button type="button" data-view="profile">Profile</button>
-        <button type="button" data-view="projects">Projects</button>
-        <button type="button" data-view="skills">Skills</button>
-        <button type="button" data-view="education">Education</button>
-        <button type="button" data-view="research">Research</button>
-        <button type="button" data-view="achievements">Achievements</button>
-        <button type="button" data-view="messages">Messages <span id="unread-count"></span></button>
-      </nav>
-      <p class="dashboard-notice" id="dashboard-notice" role="status" aria-live="polite"></p>
-      <div id="admin-content"></div>
+      <div class="dashboard-frame">
+        <aside class="sidebar">
+          <a class="sidebar-brand" href="/admin" aria-label="Portfolio dashboard">SI<span>.</span></a>
+          <p class="sidebar-caption">PERSONAL PORTFOLIO</p>
+          <nav class="sidebar-nav" aria-label="Dashboard sections">
+            <button type="button" data-view="overview" class="sidebar-link active">Overview</button>
+            <button type="button" data-view="profile" class="sidebar-link">Profile</button>
+            <button type="button" data-view="projects" class="sidebar-link">Projects</button>
+            <button type="button" data-view="skills" class="sidebar-link">Skills</button>
+            <button type="button" data-view="education" class="sidebar-link">Education</button>
+            <button type="button" data-view="research" class="sidebar-link">Research</button>
+            <button type="button" data-view="achievements" class="sidebar-link">Achievements</button>
+            <button type="button" data-view="messages" class="sidebar-link">Messages <span id="unread-count"></span></button>
+          </nav>
+          <div class="sidebar-footer">
+            <a class="sidebar-portfolio-link" href="/">View portfolio ↗</a>
+            <span class="sidebar-email" id="admin-email"></span>
+            <button class="sidebar-signout" id="logout-button" type="button">Sign out</button>
+          </div>
+        </aside>
+        <main class="dashboard-main">
+          <header class="topbar">
+            <div>
+              <p class="eyebrow">DASHBOARD</p>
+              <h1 id="dashboard-title">Overview</h1>
+            </div>
+          </header>
+          <p class="dashboard-notice" id="dashboard-notice" role="status" aria-live="polite"></p>
+          <div id="admin-content"></div>
+        </main>
+      </div>
     </section>
   </main>
   <script src="/admin/admin.js" defer></script>

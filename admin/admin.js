@@ -47,14 +47,29 @@
       summary: function (item) { return item.degree; }
     },
     research: {
-      label: 'Research interests',
+      label: 'Research',
       fields: [
-        { name: 'title', label: 'Interest', required: true },
+        {
+          name: 'type',
+          label: 'Entry type',
+          type: 'select',
+          options: [
+            { value: 'interest', label: 'Research interest' },
+            { value: 'project', label: 'Research project' },
+            { value: 'publication', label: 'Publication' }
+          ]
+        },
+        { name: 'title', label: 'Title', required: true },
         { name: 'description', label: 'Description', type: 'textarea', wide: true },
         { name: 'icon', label: 'Icon name' },
+        { name: 'url', label: 'Related URL', type: 'url' },
+        { name: 'published', label: 'Published', type: 'checkbox' },
         { name: 'sort_order', label: 'Display order', type: 'number' }
       ],
-      summary: function () { return 'Research interest'; }
+      summary: function (item) {
+        var type = { interest: 'Interest', project: 'Research project', publication: 'Publication' }[item.type] || 'Research';
+        return type + (item.published ? ' · Published' : ' · Draft');
+      }
     },
     achievements: {
       label: 'Achievements',
@@ -62,9 +77,11 @@
         { name: 'title', label: 'Title', required: true },
         { name: 'description', label: 'Description', type: 'textarea', wide: true },
         { name: 'date', label: 'Date' },
-        { name: 'icon', label: 'Icon name' }
+        { name: 'icon', label: 'Icon name' },
+        { name: 'image', label: 'Certificate image URL' },
+        { name: 'published', label: 'Published', type: 'checkbox' }
       ],
-      summary: function (item) { return item.date || 'Achievement'; }
+      summary: function (item) { return (item.date || 'Achievement') + (item.published ? ' · Published' : ' · Draft'); }
     }
   };
 
@@ -143,8 +160,20 @@
     var label = node('label', '', field.label);
     label.htmlFor = id;
     wrapper.appendChild(label);
-    var input = field.type === 'textarea' ? node('textarea') : node('input');
-    if (field.type !== 'textarea') input.type = field.type || 'text';
+    var input;
+    if (field.type === 'textarea') {
+      input = node('textarea');
+    } else if (field.type === 'select') {
+      input = node('select');
+      field.options.forEach(function (option) {
+        var optionNode = node('option', '', option.label);
+        optionNode.value = option.value;
+        input.appendChild(optionNode);
+      });
+    } else {
+      input = node('input');
+      input.type = field.type || 'text';
+    }
     input.id = id;
     input.name = field.name;
     input.value = field.name === 'technologies' && Array.isArray(value) ? value.join(', ') : (value || '');
@@ -164,8 +193,9 @@
       fields.appendChild(inputFor(field, item ? item[field.name] : ''));
     });
     form.appendChild(fields);
-    if (name === 'projects') {
-      var uploadLabel = node('label', '', 'Upload project screenshot (JPG, PNG, WebP, or GIF; max 5 MB)');
+    if (name === 'projects' || name === 'achievements') {
+      var isCertificate = name === 'achievements';
+      var uploadLabel = node('label', '', (isCertificate ? 'Upload certificate image' : 'Upload project screenshot') + ' (JPG, PNG, WebP, or GIF; max 5 MB)');
       var upload = node('input');
       upload.type = 'file';
       upload.accept = 'image/jpeg,image/png,image/webp,image/gif';
@@ -179,7 +209,7 @@
           data.append('image', upload.files[0]);
           var result = await request('/api/admin/upload', { method: 'POST', body: data });
           form.elements.image.value = result.url;
-          notice('Image uploaded. Save the project to keep this image URL.', 'success');
+          notice('Image uploaded. Save the entry to keep this image URL.', 'success');
         } catch (error) { notice(error.message, 'error'); }
       });
     }
@@ -404,9 +434,20 @@
     currentView = name;
     editingId = null;
     notice('');
-    document.querySelectorAll('.tabs button').forEach(function (button) {
+    document.querySelectorAll('.sidebar-link').forEach(function (button) {
       button.classList.toggle('active', button.dataset.view === name);
     });
+    var titles = {
+      overview: 'Overview',
+      profile: 'Profile',
+      projects: 'Projects',
+      skills: 'Skills',
+      education: 'Education',
+      research: 'Research',
+      achievements: 'Achievements',
+      messages: 'Messages'
+    };
+    document.getElementById('dashboard-title').textContent = titles[name] || 'Dashboard';
     if (name === 'overview') renderOverview();
     else if (name === 'profile') renderProfile();
     else if (name === 'messages') renderMessages();
@@ -427,15 +468,14 @@
         body: JSON.stringify({ email: form.elements.email.value, password: form.elements.password.value })
       });
       csrfToken = result.csrfToken;
-      setAuthenticated(result.email);
-      showView('overview');
+      window.location.assign('/admin');
     } catch (error) {
       message.textContent = error.message;
       message.className = 'notice error';
     } finally { button.disabled = false; }
   });
 
-  document.querySelectorAll('.tabs button').forEach(function (button) {
+  document.querySelectorAll('.sidebar-link').forEach(function (button) {
     button.addEventListener('click', function () { showView(button.dataset.view); });
   });
 
@@ -451,8 +491,14 @@
       await refreshCsrf();
       var session = await request('/api/admin/session');
       if (session.authenticated) {
+        if (window.location.pathname === '/admin/login') {
+          window.location.replace('/admin');
+          return;
+        }
         setAuthenticated(session.email);
         showView('overview');
+      } else if (window.location.pathname !== '/admin/login') {
+        window.location.replace('/admin/login');
       }
     } catch (error) {
       document.getElementById('login-notice').textContent = error.message;
