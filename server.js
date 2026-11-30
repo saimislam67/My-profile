@@ -2,78 +2,82 @@
 
 require('dotenv').config();
 const crypto = require('node:crypto');
-const fs = require('node:fs');
 const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
 const bcrypt = require('bcryptjs');
 const express = require('express');
 const session = require('express-session');
+const PgSessionStore = require('connect-pg-simple')(session);
 const helmet = require('helmet');
 const multer = require('multer');
 const nodemailer = require('nodemailer');
 const { rateLimit } = require('express-rate-limit');
 const { migrate } = require('./server/migrate');
+const pool = require('./server/database');
+const { assertPrivateBucket, downloadObject, removeObject, uploadObject } = require('./server/storage');
+const { detectImageFormat } = require('./server/media');
+const { buildSmtpOptions } = require('./server/mail');
+const { createAdminSetupHandler } = require('./server/admin-setup');
 
 const ROOT = __dirname;
-const DATA_DIR = path.resolve(ROOT, process.env.DATABASE_FILE
-  ? path.dirname(process.env.DATABASE_FILE)
-  : 'data');
-const DATABASE_FILE = path.resolve(ROOT, process.env.DATABASE_FILE || 'data/portfolio.sqlite');
-const UPLOAD_DIR = path.resolve(ROOT, process.env.UPLOAD_DIR || 'uploads');
 const isProduction = process.env.NODE_ENV === 'production';
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-
-const db = new DatabaseSync(DATABASE_FILE);
-db.exec('PRAGMA journal_mode = WAL');
-migrate(db);
-
-function seed() {
-  db.exec('BEGIN');
+async function seed() {
+  const client = await pool.connect();
   try {
-    if (!db.prepare('SELECT id FROM profile WHERE id = 1').get()) {
-      db.prepare(`INSERT INTO profile (id, name, introduction, about, academic_info)
-        VALUES (1, ?, ?, ?, ?)`).run(
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(647372913)');
+    const profile = await client.query('SELECT id FROM profile WHERE id = 1');
+    if (!profile.rowCount) {
+      await client.query(`INSERT INTO profile (id, name, introduction, about, academic_info)
+        VALUES (1, $1, $2, $3, $4)`, [
         'Saim Islam',
         'First-year Computer Science and Engineering student at CUET.',
         'I am learning programming and exploring web development, software engineering, and research.',
         'Computer Science and Engineering · First Year · Chittagong University of Engineering and Technology'
-      );
+      ]);
     }
-    if (db.prepare('SELECT COUNT(*) AS count FROM skills').get().count === 0) {
-      const addSkill = db.prepare('INSERT INTO skills (category, name, icon, sort_order) VALUES (?, ?, ?, ?)');
-      [
+    const skillCount = await client.query('SELECT COUNT(*)::int AS count FROM skills');
+    if (skillCount.rows[0].count === 0) {
+      const skills = [
         ['Programming Languages', 'C', 'code-2'],
         ['Programming Languages', 'C++', 'code-2'],
         ['Programming Languages', 'JavaScript', 'code-2'],
         ['Development Interests', 'Web Development', 'monitor'],
         ['Development Interests', 'Software Engineering', 'layers'],
         ['Development Interests', 'Research', 'flask-conical']
-      ].forEach((item, index) => addSkill.run(item[0], item[1], item[2], index));
+      ];
+      for (const [index, item] of skills.entries()) {
+        await client.query('INSERT INTO skills (category, name, icon, sort_order) VALUES ($1, $2, $3, $4)',
+          [item[0], item[1], item[2], index]);
+      }
     }
-    if (db.prepare('SELECT COUNT(*) AS count FROM education').get().count === 0) {
-      db.prepare(`INSERT INTO education (institution, degree, date, detail, current)
-        VALUES (?, ?, ?, ?, 1)`).run(
+    const educationCount = await client.query('SELECT COUNT(*)::int AS count FROM education');
+    if (educationCount.rows[0].count === 0) {
+      await client.query(`INSERT INTO education (institution, degree, date, detail, current)
+        VALUES ($1, $2, $3, $4, 1)`, [
         'Chittagong University of Engineering and Technology (CUET)',
         'Computer Science and Engineering',
         'First Year',
         'Chittagong, Bangladesh'
-      );
+      ]);
     }
-    if (db.prepare('SELECT COUNT(*) AS count FROM research').get().count === 0) {
-      const addResearch = db.prepare('INSERT INTO research (title, description, icon) VALUES (?, ?, ?)');
-      addResearch.run('Web Development', 'Exploring web technologies and building for the open web.', 'globe');
-      addResearch.run('Software Engineering', 'Learning how to design, build, and maintain reliable software.', 'layers');
-      addResearch.run('Research', 'Developing an interest in research in computer science.', 'flask-conical');
+    const researchCount = await client.query('SELECT COUNT(*)::int AS count FROM research');
+    if (researchCount.rows[0].count === 0) {
+      await client.query('INSERT INTO research (title, description, icon) VALUES ($1, $2, $3)',
+        ['Web Development', 'Exploring web technologies and building for the open web.', 'globe']);
+      await client.query('INSERT INTO research (title, description, icon) VALUES ($1, $2, $3)',
+        ['Software Engineering', 'Learning how to design, build, and maintain reliable software.', 'layers']);
+      await client.query('INSERT INTO research (title, description, icon) VALUES ($1, $2, $3)',
+        ['Research', 'Developing an interest in research in computer science.', 'flask-conical']);
     }
-    db.exec('COMMIT');
+    await client.query('COMMIT');
   } catch (error) {
-    db.exec('ROLLBACK');
+    await client.query('ROLLBACK');
     throw error;
+  } finally {
+    client.release();
   }
 }
-seed();
 
 const app = express();
 app.disable('x-powered-by');
@@ -101,56 +105,15 @@ const sessionSecret = process.env.SESSION_SECRET || (isProduction ? '' : crypto.
 if (sessionSecret.length < 32) {
   throw new Error('SESSION_SECRET must contain at least 32 characters.');
 }
-class SQLiteSessionStore extends session.Store {
-  get(sid, callback) {
-    try {
-      const row = db.prepare('SELECT sess, expires FROM sessions WHERE sid = ?').get(sid);
-      if (!row) return callback(null, null);
-      if (row.expires <= Date.now()) {
-        db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid);
-        return callback(null, null);
-      }
-      callback(null, JSON.parse(row.sess));
-    } catch (error) { callback(error); }
-  }
-
-  set(sid, value, callback) {
-    try {
-      const maxAge = value.cookie && value.cookie.maxAge ? value.cookie.maxAge : 8 * 60 * 60 * 1000;
-      const expires = value.cookie && value.cookie.expires
-        ? new Date(value.cookie.expires).getTime()
-        : Date.now() + maxAge;
-      db.prepare(`INSERT INTO sessions (sid, sess, expires) VALUES (?, ?, ?)
-        ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires = excluded.expires`)
-        .run(sid, JSON.stringify(value), expires);
-      if (callback) callback(null);
-    } catch (error) { if (callback) callback(error); }
-  }
-
-  destroy(sid, callback) {
-    try {
-      db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid);
-      if (callback) callback(null);
-    } catch (error) { if (callback) callback(error); }
-  }
-
-  touch(sid, value, callback) {
-    try {
-      const maxAge = value.cookie && value.cookie.maxAge ? value.cookie.maxAge : 8 * 60 * 60 * 1000;
-      const expires = value.cookie && value.cookie.expires
-        ? new Date(value.cookie.expires).getTime()
-        : Date.now() + maxAge;
-      db.prepare('UPDATE sessions SET expires = ?, sess = ? WHERE sid = ?')
-        .run(expires, JSON.stringify(value), sid);
-      if (callback) callback(null);
-    } catch (error) { if (callback) callback(error); }
-  }
+const adminSetupToken = process.env.ADMIN_SETUP_TOKEN || '';
+if (adminSetupToken && adminSetupToken.length < 32) {
+  throw new Error('ADMIN_SETUP_TOKEN must contain at least 32 characters.');
 }
 
 app.use(session({
   name: 'portfolio.sid',
   secret: sessionSecret,
-  store: new SQLiteSessionStore(),
+  store: new PgSessionStore({ pool, tableName: 'session' }),
   resave: false,
   saveUninitialized: false,
   cookie: {
@@ -167,6 +130,13 @@ const loginLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Too many login attempts. Please try again later.' }
+});
+const setupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many setup attempts. Please try again later.' }
 });
 const contactLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -193,8 +163,10 @@ function requireAdmin(req, res, next) {
 function requireCsrf(req, res, next) {
   const submitted = req.get('x-csrf-token') || '';
   const stored = req.session.csrfToken || '';
-  if (!submitted || !stored || submitted.length !== stored.length ||
-      !crypto.timingSafeEqual(Buffer.from(submitted), Buffer.from(stored))) {
+  const submittedBuffer = Buffer.from(submitted);
+  const storedBuffer = Buffer.from(stored);
+  if (!submitted || !stored || submittedBuffer.length !== storedBuffer.length ||
+      !crypto.timingSafeEqual(submittedBuffer, storedBuffer)) {
     return res.status(403).json({ error: 'Request verification failed. Refresh and try again.' });
   }
   next();
@@ -205,38 +177,41 @@ app.get('/api/csrf', (req, res) => {
   res.json({ token: req.session.csrfToken });
 });
 
-app.get('/api/public', (req, res) => {
-  const profile = db.prepare(`SELECT name, introduction, about, image, email, github, linkedin, academic_info
-    FROM profile WHERE id = 1`).get();
-  const projects = db.prepare(`SELECT id, title, description, image, technologies, category, github, demo, status
-    FROM projects WHERE published = 1 ORDER BY featured DESC, updated_at DESC`).all()
-    .map((project) => ({ ...project, technologies: JSON.parse(project.technologies) }));
-  const skillRows = db.prepare('SELECT category, name, icon FROM skills ORDER BY sort_order, category, name').all();
-  const groupedSkills = new Map();
-  skillRows.forEach((skill) => {
-    if (!groupedSkills.has(skill.category)) groupedSkills.set(skill.category, { category: skill.category, icon: skill.icon, skills: [] });
-    groupedSkills.get(skill.category).skills.push(skill.name);
-  });
-  res.json({
-    profile,
-    projects,
-    skills: Array.from(groupedSkills.values()),
-    education: db.prepare('SELECT institution, degree, date, detail, current FROM education ORDER BY sort_order, id').all(),
-    research: db.prepare(`SELECT title, description, icon, type, url
-      FROM research WHERE published = 1 ORDER BY sort_order, id`).all(),
-    achievements: db.prepare(`SELECT title, description, icon, date, image
-      FROM achievements WHERE published = 1 ORDER BY id DESC`).all()
-  });
+app.get('/api/public', async (_req, res, next) => {
+  try {
+    const [profileResult, projectResult, skillResult, educationResult, researchResult, achievementResult] =
+      await Promise.all([
+        pool.query(`SELECT name, introduction, about, image, email, github, linkedin, academic_info
+          FROM profile WHERE id = 1`),
+        pool.query(`SELECT id, title, description, image, technologies, category, github, demo, status
+          FROM projects WHERE published = 1 ORDER BY featured DESC, updated_at DESC`),
+        pool.query('SELECT category, name, icon FROM skills ORDER BY sort_order, category, name'),
+        pool.query('SELECT institution, degree, date, detail, current FROM education ORDER BY sort_order, id'),
+        pool.query(`SELECT title, description, icon, type, url
+          FROM research WHERE published = 1 ORDER BY sort_order, id`),
+        pool.query(`SELECT title, description, icon, date, image
+          FROM achievements WHERE published = 1 ORDER BY id DESC`)
+      ]);
+    const groupedSkills = new Map();
+    skillResult.rows.forEach((skill) => {
+      if (!groupedSkills.has(skill.category)) groupedSkills.set(skill.category, { category: skill.category, icon: skill.icon, skills: [] });
+      groupedSkills.get(skill.category).skills.push(skill.name);
+    });
+    res.json({
+      profile: profileResult.rows[0] || null,
+      projects: projectResult.rows.map((project) => ({ ...project, technologies: JSON.parse(project.technologies) })),
+      skills: Array.from(groupedSkills.values()),
+      education: educationResult.rows,
+      research: researchResult.rows,
+      achievements: achievementResult.rows
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
-const transporter = process.env.SMTP_HOST && process.env.SMTP_FROM
-  ? nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined
-  })
-  : null;
+const smtpOptions = buildSmtpOptions(process.env);
+const transporter = smtpOptions ? nodemailer.createTransport(smtpOptions) : null;
 
 app.post('/api/contact', contactLimiter, requireCsrf, async (req, res, next) => {
   try {
@@ -267,8 +242,8 @@ app.post('/api/contact', contactLimiter, requireCsrf, async (req, res, next) => 
         subject.length < 3 || message.length < 10) {
       return res.status(400).json({ error: 'Please provide a valid name, email, subject, and message.' });
     }
-    const result = db.prepare(`INSERT INTO contact_messages (name, email, subject, message)
-      VALUES (?, ?, ?, ?)`).run(name, email, subject, message);
+    const result = await pool.query(`INSERT INTO contact_messages (name, email, subject, message)
+      VALUES ($1, $2, $3, $4) RETURNING id`, [name, email, subject, message]);
     let emailSent = false;
     if (transporter && process.env.ADMIN_EMAIL) {
       try {
@@ -281,14 +256,36 @@ app.post('/api/contact', contactLimiter, requireCsrf, async (req, res, next) => 
         });
         emailSent = true;
       } catch (error) {
-        console.error('Contact notification email failed:', error.message);
+        console.error('Contact notification email failed:', error.code || error.name);
       }
     }
-    res.status(201).json({ ok: true, id: result.lastInsertRowid, emailSent });
+    res.status(201).json({ ok: true, id: result.rows[0].id, emailSent });
   } catch (error) {
     next(error);
   }
 });
+
+function establishAdminSession(req, res, admin, next, statusCode) {
+  req.session.regenerate((error) => {
+    if (error) return next(error);
+    req.session.adminId = admin.id;
+    req.session.adminEmail = admin.email;
+    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
+    req.session.save((saveError) => {
+      if (saveError) return next(saveError);
+      res.status(statusCode).json({ ok: true, email: admin.email, csrfToken: req.session.csrfToken });
+    });
+  });
+}
+
+if (adminSetupToken) {
+  app.post('/api/admin/setup', setupLimiter, requireCsrf, createAdminSetupHandler({
+    pool,
+    setupToken: adminSetupToken,
+    hashPassword: (password) => bcrypt.hash(password, 12),
+    establishSession: establishAdminSession
+  }));
+}
 
 app.post('/api/admin/login', loginLimiter, requireCsrf, async (req, res, next) => {
   try {
@@ -297,19 +294,14 @@ app.post('/api/admin/login', loginLimiter, requireCsrf, async (req, res, next) =
     }
     const email = cleanText(req.body.email, 254).toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
-    const admin = db.prepare('SELECT id, email, password_hash FROM admins WHERE email = ?').get(email);
+    const result = await pool.query(
+      'SELECT id, email, password_hash FROM admins WHERE LOWER(email) = $1 LIMIT 1',
+      [email]
+    );
+    const admin = result.rows[0];
     const valid = admin && await bcrypt.compare(password, admin.password_hash);
     if (!valid) return res.status(401).json({ error: 'Email or password is incorrect.' });
-    req.session.regenerate((error) => {
-      if (error) return next(error);
-      req.session.adminId = admin.id;
-      req.session.adminEmail = admin.email;
-      req.session.csrfToken = crypto.randomBytes(32).toString('hex');
-      req.session.save((saveError) => {
-        if (saveError) return next(saveError);
-        res.json({ ok: true, email: admin.email, csrfToken: req.session.csrfToken });
-      });
-    });
+    establishAdminSession(req, res, admin, next, 200);
   } catch (error) {
     next(error);
   }
@@ -327,13 +319,23 @@ app.get('/api/admin/session', (req, res) => {
   res.json({ authenticated: Boolean(req.session.adminId), email: req.session.adminEmail || '' });
 });
 
-app.get('/api/admin/overview', requireAdmin, (req, res) => {
-  res.json({
-    projects: db.prepare('SELECT COUNT(*) AS count FROM projects').get().count,
-    published: db.prepare('SELECT COUNT(*) AS count FROM projects WHERE published = 1').get().count,
-    unreadMessages: db.prepare('SELECT COUNT(*) AS count FROM contact_messages WHERE is_read = 0').get().count,
-    totalMessages: db.prepare('SELECT COUNT(*) AS count FROM contact_messages').get().count
-  });
+app.get('/api/admin/overview', requireAdmin, async (_req, res, next) => {
+  try {
+    const [projects, published, unreadMessages, totalMessages] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int AS count FROM projects'),
+      pool.query('SELECT COUNT(*)::int AS count FROM projects WHERE published = 1'),
+      pool.query('SELECT COUNT(*)::int AS count FROM contact_messages WHERE is_read = 0'),
+      pool.query('SELECT COUNT(*)::int AS count FROM contact_messages')
+    ]);
+    res.json({
+      projects: projects.rows[0].count,
+      published: published.rows[0].count,
+      unreadMessages: unreadMessages.rows[0].count,
+      totalMessages: totalMessages.rows[0].count
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 const collectionConfig = {
@@ -404,66 +406,82 @@ function validPublicUrl(value) {
   }
 }
 
-app.get('/api/admin/:collection', requireAdmin, (req, res, next) => {
+app.get('/api/admin/:collection', requireAdmin, async (req, res, next) => {
   const config = collectionConfig[req.params.collection];
   if (!config) return next();
-  const rows = db.prepare(`SELECT * FROM ${config.table} ORDER BY id DESC`).all()
-    .map((row) => {
+  try {
+    const result = await pool.query(`SELECT * FROM ${config.table} ORDER BY id DESC`);
+    const rows = result.rows.map((row) => {
       if (row.technologies) row.technologies = JSON.parse(row.technologies);
       return row;
     });
-  res.json(rows);
+    res.json(rows);
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.post('/api/admin/:collection', requireAdmin, requireCsrf, (req, res, next) => {
+app.post('/api/admin/:collection', requireAdmin, requireCsrf, async (req, res, next) => {
   const config = collectionConfig[req.params.collection];
   if (!config) return next();
   const record = normalizeRecord(req.params.collection, req.body);
   if (!record) return res.status(400).json({ error: 'Please check the required fields and values.' });
   try {
     const columns = Object.keys(record);
-    const result = db.prepare(`INSERT INTO ${config.table} (${columns.join(', ')})
-      VALUES (${columns.map(() => '?').join(', ')})`).run(...Object.values(record));
-    res.status(201).json({ id: result.lastInsertRowid });
+    const values = Object.values(record);
+    const placeholders = values.map((_value, index) => `$${index + 1}`);
+    const result = await pool.query(`INSERT INTO ${config.table} (${columns.join(', ')})
+      VALUES (${placeholders.join(', ')}) RETURNING id`, values);
+    res.status(201).json({ id: result.rows[0].id });
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'That entry already exists.' });
+    if (error.code === '23505') return res.status(409).json({ error: 'That entry already exists.' });
     next(error);
   }
 });
 
-app.put('/api/admin/:collection/:id', requireAdmin, requireCsrf, (req, res, next) => {
+app.put('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, res, next) => {
   const config = collectionConfig[req.params.collection];
   if (!config) return res.status(404).json({ error: 'Collection not found.' });
   const id = Number(req.params.id);
   const record = normalizeRecord(req.params.collection, req.body);
   if (!Number.isInteger(id) || id < 1 || !record) return res.status(400).json({ error: 'Please check the entry and values.' });
   try {
-    const assignments = Object.keys(record).map((field) => `${field} = ?`);
-    const result = db.prepare(`UPDATE ${config.table} SET ${assignments.join(', ')}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?`).run(...Object.values(record), id);
-    if (!result.changes) return res.status(404).json({ error: 'Entry not found.' });
+    const fields = Object.keys(record);
+    const assignments = fields.map((field, index) => `${field} = $${index + 1}`);
+    const result = await pool.query(`UPDATE ${config.table} SET ${assignments.join(', ')}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $${fields.length + 1}`, [...Object.values(record), id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Entry not found.' });
     res.json({ ok: true });
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'That entry already exists.' });
+    if (error.code === '23505') return res.status(409).json({ error: 'That entry already exists.' });
     next(error);
   }
 });
 
-app.delete('/api/admin/:collection/:id', requireAdmin, requireCsrf, (req, res) => {
+app.delete('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, res, next) => {
   const config = collectionConfig[req.params.collection];
   const id = Number(req.params.id);
   if (!config) return res.status(404).json({ error: 'Collection not found.' });
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid entry.' });
-  const result = db.prepare(`DELETE FROM ${config.table} WHERE id = ?`).run(id);
-  if (!result.changes) return res.status(404).json({ error: 'Entry not found.' });
-  res.json({ ok: true });
+  try {
+    const result = await pool.query(`DELETE FROM ${config.table} WHERE id = $1`, [id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Entry not found.' });
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.get('/api/admin/profile', requireAdmin, (req, res) => {
-  res.json(db.prepare('SELECT * FROM profile WHERE id = 1').get());
+app.get('/api/admin/profile', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT * FROM profile WHERE id = 1');
+    res.json(result.rows[0] || null);
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.put('/api/admin/profile', requireAdmin, requireCsrf, (req, res) => {
+app.put('/api/admin/profile', requireAdmin, requireCsrf, async (req, res, next) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
     return res.status(400).json({ error: 'A profile object is required.' });
   }
@@ -485,33 +503,50 @@ app.put('/api/admin/profile', requireAdmin, requireCsrf, (req, res) => {
   if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) {
     return res.status(400).json({ error: 'Please enter a valid public email address.' });
   }
-  db.prepare(`UPDATE profile SET ${fields.map((field) => `${field} = ?`).join(', ')},
-    updated_at = CURRENT_TIMESTAMP WHERE id = 1`).run(...fields.map((field) => record[field]));
-  res.json({ ok: true });
+  try {
+    await pool.query(`UPDATE profile SET ${fields.map((field, index) => `${field} = $${index + 1}`).join(', ')},
+      updated_at = CURRENT_TIMESTAMP WHERE id = 1`, fields.map((field) => record[field]));
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.get('/api/admin/messages', requireAdmin, (req, res) => {
-  res.json(db.prepare(`SELECT id, name, email, subject, message, is_read, created_at
-    FROM contact_messages ORDER BY created_at DESC`).all());
+app.get('/api/admin/messages', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query(`SELECT id, name, email, subject, message, is_read, created_at
+      FROM contact_messages ORDER BY created_at DESC`);
+    res.json(result.rows);
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.patch('/api/admin/messages/:id', requireAdmin, requireCsrf, (req, res) => {
+app.patch('/api/admin/messages/:id', requireAdmin, requireCsrf, async (req, res, next) => {
   const id = Number(req.params.id);
   if (!req.body || typeof req.body !== 'object' || !Number.isInteger(id) || id < 1 ||
       ![true, false].includes(req.body.is_read)) {
     return res.status(400).json({ error: 'Invalid message update.' });
   }
-  const result = db.prepare('UPDATE contact_messages SET is_read = ? WHERE id = ?').run(req.body.is_read ? 1 : 0, id);
-  if (!result.changes) return res.status(404).json({ error: 'Message not found.' });
-  res.json({ ok: true });
+  try {
+    const result = await pool.query('UPDATE contact_messages SET is_read = $1 WHERE id = $2', [req.body.is_read ? 1 : 0, id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Message not found.' });
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.delete('/api/admin/messages/:id', requireAdmin, requireCsrf, (req, res) => {
+app.delete('/api/admin/messages/:id', requireAdmin, requireCsrf, async (req, res, next) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid message.' });
-  const result = db.prepare('DELETE FROM contact_messages WHERE id = ?').run(id);
-  if (!result.changes) return res.status(404).json({ error: 'Message not found.' });
-  res.json({ ok: true });
+  try {
+    const result = await pool.query('DELETE FROM contact_messages WHERE id = $1', [id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Message not found.' });
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
 });
 
 const upload = multer({
@@ -525,49 +560,108 @@ const upload = multer({
   }
 });
 
-app.post('/api/admin/upload', requireAdmin, requireCsrf, upload.single('image'), (req, res, next) => {
+app.post('/api/admin/upload', requireAdmin, requireCsrf, upload.single('image'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Choose an image to upload.' });
-    const signatures = [
-      { type: 'image/jpeg', ext: '.jpg', match: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-      { type: 'image/png', ext: '.png', match: (b) => b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) },
-      { type: 'image/webp', ext: '.webp', match: (b) => b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' },
-      { type: 'image/gif', ext: '.gif', match: (b) => b.toString('ascii', 0, 3) === 'GIF' }
-    ];
-    const format = signatures.find((item) => item.type === req.file.mimetype && item.match(req.file.buffer));
+    const format = detectImageFormat(req.file.buffer, req.file.mimetype);
     if (!format) return res.status(400).json({ error: 'The uploaded file is not a valid supported image.' });
     const filename = `${crypto.randomUUID()}${format.ext}`;
-    fs.writeFileSync(path.join(UPLOAD_DIR, filename), req.file.buffer, { flag: 'wx' });
-    db.prepare('INSERT INTO media (filename, mime_type, size_bytes) VALUES (?, ?, ?)')
-      .run(filename, format.type, req.file.size);
+    await uploadObject(filename, req.file.buffer, format.type, false);
+    try {
+      await pool.query('INSERT INTO media (filename, mime_type, size_bytes) VALUES ($1, $2, $3)',
+        [filename, format.type, req.file.size]);
+    } catch (error) {
+      await removeObject(filename);
+      throw error;
+    }
     res.status(201).json({ url: `/uploads/${filename}` });
   } catch (error) {
     next(error);
   }
 });
 
-app.get('/uploads/:filename', (req, res, next) => {
+app.delete('/api/admin/upload/:filename', requireAdmin, requireCsrf, async (req, res, next) => {
+  const filename = req.params.filename;
+  if (!/^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/i.test(filename)) {
+    return res.status(404).json({ error: 'Image not found.' });
+  }
+  let client;
+  let removed = false;
+  let originalBytes;
+  let contentType;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await client.query('LOCK TABLE profile, projects, achievements IN SHARE MODE');
+    const media = await client.query('SELECT mime_type FROM media WHERE filename = $1 FOR UPDATE', [filename]);
+    if (!media.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Image not found.' });
+    }
+    contentType = media.rows[0].mime_type;
+    const imageUrl = `/uploads/${filename}`;
+    const references = await client.query(`SELECT
+      EXISTS (SELECT 1 FROM profile WHERE image = $1) OR
+      EXISTS (SELECT 1 FROM projects WHERE image = $1) OR
+      EXISTS (SELECT 1 FROM achievements WHERE image = $1) AS is_referenced`, [imageUrl]);
+    if (references.rows[0].is_referenced) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Remove this image from portfolio content before deleting it.' });
+    }
+    originalBytes = await downloadObject(filename);
+    await removeObject(filename);
+    removed = true;
+    await client.query('DELETE FROM media WHERE filename = $1', [filename]);
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (_rollbackError) {
+        // The original storage or database error is the actionable failure.
+      }
+    }
+    if (removed) {
+      try {
+        await uploadObject(filename, originalBytes, contentType, false);
+      } catch (restoreError) {
+        console.error('Failed to restore media after database failure:', restoreError.code || restoreError.name);
+      }
+    }
+    next(error);
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.get('/uploads/:filename', async (req, res, next) => {
   const filename = req.params.filename;
   if (!/^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/i.test(filename)) {
     return res.status(404).end();
   }
-  const media = db.prepare('SELECT mime_type FROM media WHERE filename = ?').get(filename);
-  if (!media) return res.status(404).end();
+  try {
+    const mediaResult = await pool.query('SELECT mime_type FROM media WHERE filename = $1', [filename]);
+    if (!mediaResult.rowCount) return res.status(404).end();
 
-  const publicUrl = `/uploads/${filename}`;
-  const publicReference = db.prepare(`SELECT
-    EXISTS (SELECT 1 FROM profile WHERE image = ?) OR
-    EXISTS (SELECT 1 FROM projects WHERE image = ? AND published = 1) OR
-    EXISTS (SELECT 1 FROM achievements WHERE image = ? AND published = 1) AS is_public`)
-    .get(publicUrl, publicUrl, publicUrl).is_public;
-  if (!publicReference && !req.session.adminId) return res.status(404).end();
+    const publicUrl = `/uploads/${filename}`;
+    const referenceResult = await pool.query(`SELECT
+      EXISTS (SELECT 1 FROM profile WHERE image = $1) OR
+      EXISTS (SELECT 1 FROM projects WHERE image = $1 AND published = 1) OR
+      EXISTS (SELECT 1 FROM achievements WHERE image = $1 AND published = 1) AS is_public`,
+    [publicUrl]);
+    const publicReference = referenceResult.rows[0].is_public;
+    if (!publicReference && !req.session.adminId) return res.status(404).end();
 
-  res.type(media.mime_type);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', publicReference ? 'public, max-age=86400' : 'private, no-store');
-  res.sendFile(path.join(UPLOAD_DIR, filename), (error) => {
-    if (error) next(error);
-  });
+    const data = await downloadObject(filename);
+    res.type(mediaResult.rows[0].mime_type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(data);
+  } catch (error) {
+    if (error.code === 'SUPABASE_STORAGE_ERROR' && error.statusCode === 404) return res.status(404).end();
+    next(error);
+  }
 });
 for (const directory of ['css', 'js', 'assets']) {
   app.use(`/${directory}`, express.static(path.join(ROOT, directory), { dotfiles: 'deny', index: false }));
@@ -593,20 +687,38 @@ app.use((error, _req, res, _next) => {
   if (error.message && error.message.startsWith('Upload a ')) {
     return res.status(400).json({ error: error.message });
   }
-  console.error('Request failed:', error);
+  console.error('Request failed:', error.code || error.name);
   res.status(500).json({ error: 'An unexpected server error occurred.' });
 });
 
 const port = Number(process.env.PORT || 3000);
-const server = app.listen(port, () => {
-  console.log(`Portfolio available at http://localhost:${port}`);
-});
+let server;
+
+async function start() {
+  try {
+    await assertPrivateBucket();
+    await migrate(pool);
+    await seed();
+    server = app.listen(port, () => {
+      console.log(`Portfolio is listening on port ${port}.`);
+    });
+  } catch (error) {
+    console.error('Application startup failed:', error.code || error.name);
+    await pool.end();
+    process.exitCode = 1;
+  }
+}
 
 function shutdown() {
+  if (!server) {
+    pool.end().then(() => process.exit(0), () => process.exit(1));
+    return;
+  }
   server.close(() => {
-    db.close();
-    process.exit(0);
+    pool.end().then(() => process.exit(0), () => process.exit(1));
   });
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+void start();

@@ -108,6 +108,13 @@
     return result;
   }
 
+  async function deleteUploadedImage(url) {
+    var match = /^\/uploads\/([a-f0-9-]{36}\.(jpg|png|webp|gif))$/i.exec(url || '');
+    if (!match) return false;
+    await request('/api/admin/upload/' + encodeURIComponent(match[1]), { method: 'DELETE' });
+    return true;
+  }
+
   async function refreshCsrf() {
     var response = await fetch('/api/csrf');
     if (!response.ok) throw new Error('Unable to verify this session.');
@@ -195,6 +202,7 @@
     form.appendChild(fields);
     if (name === 'projects' || name === 'achievements') {
       var isCertificate = name === 'achievements';
+      var imageUrlForDelete = item ? item.image : '';
       var uploadLabel = node('label', '', (isCertificate ? 'Upload certificate image' : 'Upload project screenshot') + ' (JPG, PNG, WebP, or GIF; max 5 MB)');
       var upload = node('input');
       upload.type = 'file';
@@ -202,6 +210,21 @@
       upload.id = 'project-image-upload';
       uploadLabel.appendChild(upload);
       form.appendChild(uploadLabel);
+      var deleteImage = node('button', 'quiet-button', 'Delete unused uploaded image');
+      deleteImage.type = 'button';
+      deleteImage.addEventListener('click', async function () {
+        var imageUrl = imageUrlForDelete || form.elements.image.value.trim();
+        try {
+          if (!await deleteUploadedImage(imageUrl)) {
+            notice('Choose an uploaded image URL first.', 'error');
+            return;
+          }
+          if (form.elements.image.value.trim() === imageUrl) form.elements.image.value = '';
+          imageUrlForDelete = '';
+          notice('Uploaded image deleted.', 'success');
+        } catch (error) { notice(error.message, 'error'); }
+      });
+      form.appendChild(deleteImage);
       upload.addEventListener('change', async function () {
         if (!upload.files.length) return;
         try {
@@ -209,6 +232,7 @@
           data.append('image', upload.files[0]);
           var result = await request('/api/admin/upload', { method: 'POST', body: data });
           form.elements.image.value = result.url;
+          imageUrlForDelete = result.url;
           notice('Image uploaded. Save the entry to keep this image URL.', 'success');
         } catch (error) { notice(error.message, 'error'); }
       });
@@ -242,7 +266,17 @@
           body: JSON.stringify(data)
         });
         editingId = null;
-        notice('Saved successfully.', 'success');
+        var oldImage = item && item.image && item.image !== data.image ? item.image : '';
+        if (oldImage) {
+          try {
+            var deleted = await deleteUploadedImage(oldImage);
+            notice(deleted ? 'Saved successfully. The previous unused image was deleted.' : 'Saved successfully.', 'success');
+          } catch (_error) {
+            notice('Saved successfully. The previous image was retained because it is still referenced or could not be deleted.', 'warning');
+          }
+        } else {
+          notice('Saved successfully.', 'success');
+        }
         renderCollection(name);
       } catch (error) {
         notice(error.message, 'error');
@@ -276,7 +310,17 @@
           if (!window.confirm('Delete this entry? This cannot be undone.')) return;
           try {
             await request('/api/admin/' + name + '/' + item.id, { method: 'DELETE' });
-            notice('Entry deleted.', 'success');
+            var oldImage = item.image || '';
+            if (oldImage) {
+              try {
+                var deleted = await deleteUploadedImage(oldImage);
+                notice(deleted ? 'Entry deleted and its unused image was removed.' : 'Entry deleted.', 'success');
+              } catch (_error) {
+                notice('Entry deleted. Its image was retained because it is still referenced or could not be deleted.', 'warning');
+              }
+            } else {
+              notice('Entry deleted.', 'success');
+            }
             renderCollection(name);
           } catch (error) { notice(error.message, 'error'); }
         });
@@ -314,10 +358,26 @@
       form.appendChild(grid);
       var uploadLabel = node('label', '', 'Upload profile photo (JPG, PNG, WebP, or GIF; max 5 MB)');
       var upload = node('input');
+      var imageUrlForDelete = profile.image || '';
       upload.type = 'file';
       upload.accept = 'image/jpeg,image/png,image/webp,image/gif';
       uploadLabel.appendChild(upload);
       form.appendChild(uploadLabel);
+      var deleteImage = node('button', 'quiet-button', 'Delete unused uploaded image');
+      deleteImage.type = 'button';
+      deleteImage.addEventListener('click', async function () {
+        var imageUrl = imageUrlForDelete || form.elements.image.value.trim();
+        try {
+          if (!await deleteUploadedImage(imageUrl)) {
+            notice('Choose an uploaded image URL first.', 'error');
+            return;
+          }
+          if (form.elements.image.value.trim() === imageUrl) form.elements.image.value = '';
+          imageUrlForDelete = '';
+          notice('Uploaded image deleted.', 'success');
+        } catch (error) { notice(error.message, 'error'); }
+      });
+      form.appendChild(deleteImage);
       upload.addEventListener('change', async function () {
         if (!upload.files.length) return;
         try {
@@ -325,6 +385,7 @@
           data.append('image', upload.files[0]);
           var result = await request('/api/admin/upload', { method: 'POST', body: data });
           form.elements.image.value = result.url;
+          imageUrlForDelete = result.url;
           notice('Image uploaded. Save your profile to apply it.', 'success');
         } catch (error) { notice(error.message, 'error'); }
       });
@@ -338,7 +399,16 @@
         save.disabled = true;
         try {
           await request('/api/admin/profile', { method: 'PUT', body: JSON.stringify(data) });
-          notice('Profile saved.', 'success');
+          if (profile.image && profile.image !== data.image) {
+            try {
+              var deleted = await deleteUploadedImage(profile.image);
+              notice(deleted ? 'Profile saved. The previous unused image was deleted.' : 'Profile saved.', 'success');
+            } catch (_error) {
+              notice('Profile saved. The previous image was retained because it is still referenced or could not be deleted.', 'warning');
+            }
+          } else {
+            notice('Profile saved.', 'success');
+          }
         } catch (error) { notice(error.message, 'error'); }
         finally { save.disabled = false; }
       });
