@@ -19,6 +19,7 @@ const { readSource, importRows } = require('../scripts/import-sqlite');
 const { createStorageAdapter } = require('../server/storage-adapter');
 const { test } = require('node:test');
 const { detectImageFormat } = require('../server/media');
+const { createCodeforcesService } = require('../server/codeforces');
 
 const root = path.resolve(__dirname, '..');
 const adminEmail = 'owner@example.test';
@@ -144,6 +145,100 @@ test('validates uploaded image signatures independently of file extensions', () 
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
   assert.equal(detectImageFormat(png, 'image/png').ext, '.png');
   assert.equal(detectImageFormat(png, 'image/jpeg'), null);
+});
+
+test('Codeforces solved count uses unique accepted problems only', () => {
+  const service = createCodeforcesService({ handle: 'Thorfin00', profileUrl: 'https://codeforces.com/profile/Thorfin00' });
+  const submissions = [
+    { verdict: 'OK', problem: { contestId: 100, index: 'A' } },
+    { verdict: 'OK', problem: { contestId: 100, index: 'A' } },
+    { verdict: 'WRONG_ANSWER', problem: { contestId: 100, index: 'B' } },
+    { verdict: 'OK', problem: { contestId: 101, index: 'A' } }
+  ];
+  assert.equal(service.countSolvedProblems(submissions), 2);
+  assert.equal(service.countSolvedProblems(null), null);
+});
+
+test('Codeforces profile caches successful results and derives a synchronized profile URL', async () => {
+  let callCount = 0;
+  const fetchImpl = async (url) => {
+    callCount += 1;
+    if (url.includes('/user.info')) {
+      return {
+        ok: true,
+        json: async () => ({ status: 'OK', result: [{ handle: 'CustomHandle', rating: 1600, maxRating: 1700 }] })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        status: 'OK',
+        result: [{ verdict: 'OK', problem: { contestId: 100, index: 'A' } }]
+      })
+    };
+  };
+  const service = createCodeforcesService({
+    handle: 'CustomHandle',
+    cacheTtlMs: 60000,
+    fetchImpl
+  });
+
+  const first = await service.load();
+  const second = await service.load();
+
+  assert.equal(first.profileUrl, 'https://codeforces.com/profile/CustomHandle');
+  assert.equal(second.profileUrl, first.profileUrl);
+  assert.equal(callCount, 2);
+});
+
+test('Codeforces profile returns unavailable state when the API fails', async () => {
+  const fetchImpl = async () => ({
+    ok: false,
+    status: 503,
+    json: async () => ({ status: 'FAILED' })
+  });
+  const service = createCodeforcesService({ handle: 'Thorfin00', fetchImpl });
+  const result = await service.load();
+
+  assert.equal(result.unavailable, true);
+  assert.equal(result.solvedProblems, null);
+  assert.equal(result.rating, null);
+  assert.equal(result.profileUrl, 'https://codeforces.com/profile/Thorfin00');
+});
+
+test('Codeforces submission history uses paginated API requests', async () => {
+  const requestedUrls = [];
+  const firstPage = Array.from({ length: 10000 }, (_, index) => ({
+    verdict: 'OK',
+    creationTime: index,
+    problem: { contestId: 100, index: String(index % 100) }
+  }));
+  const fetchImpl = async (url) => {
+    requestedUrls.push(url);
+    if (url.includes('/user.info')) {
+      return {
+        ok: true,
+        json: async () => ({ status: 'OK', result: [{ handle: 'PagedHandle', rating: 1500 }] })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        status: 'OK',
+        result: url.includes('from=10001') ? [{
+          verdict: 'OK',
+          creationTime: 10000,
+          problem: { contestId: 101, index: 'A' }
+        }] : firstPage
+      })
+    };
+  };
+  const service = createCodeforcesService({ handle: 'PagedHandle', fetchImpl });
+  const result = await service.load();
+
+  assert.equal(requestedUrls.some((url) => url.includes('count=10000')), true);
+  assert.equal(requestedUrls.some((url) => url.includes('from=10001')), true);
+  assert.equal(result.solvedProblems, 101);
 });
 
 test('SMTP refuses plaintext fallback and validates TLS and credentials', () => {

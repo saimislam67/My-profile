@@ -17,6 +17,7 @@ const { assertPrivateBucket, downloadObject, removeObject, uploadObject } = requ
 const { detectImageFormat } = require('./server/media');
 const { buildSmtpOptions } = require('./server/mail');
 const { createAdminSetupHandler } = require('./server/admin-setup');
+const { createCodeforcesService } = require('./server/codeforces');
 
 const ROOT = __dirname;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -145,6 +146,15 @@ const contactLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many messages were submitted. Please try again later.' }
 });
+const codeforcesLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Codeforces data is temporarily unavailable. Please try again later.' }
+});
+
+const codeforcesService = createCodeforcesService();
 
 function cleanText(value, maxLength) {
   if (typeof value !== 'string') return '';
@@ -467,6 +477,16 @@ app.delete('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, 
     const result = await pool.query(`DELETE FROM ${config.table} WHERE id = $1`, [id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Entry not found.' });
     res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/codeforces', codeforcesLimiter, async (_req, res, next) => {
+  try {
+    const data = await codeforcesService.load();
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(data);
   } catch (error) {
     next(error);
   }

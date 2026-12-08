@@ -149,6 +149,14 @@
     grid-template-columns: 1fr;
   }
 
+  .codeforces-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .codeforces-stat:last-child {
+    grid-column: 1 / -1;
+  }
+
   /* ---- Contact ---- */
   .contact-cards {
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -214,6 +222,18 @@
   /* Research */
   .publications-block {
     padding: 1.25rem;
+  }
+
+  .codeforces-card {
+    padding: 1.25rem;
+  }
+
+  .codeforces-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .codeforces-stat:last-child {
+    grid-column: auto;
   }
 }
 

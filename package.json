@@ -10,7 +10,7 @@
     "admin:create": "node scripts/create-admin.js",
     "import:sqlite": "node scripts/import-sqlite.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check server/database.js && node --check server/migrate.js && node --check server/storage.js && node --check server/storage-adapter.js && node --check server/media.js && node --check server/mail.js && node --check server/admin-setup.js && node --check scripts/create-admin.js && node --check scripts/import-sqlite.js && node --check js/projects.js && node --check admin/admin.js && node --check test/app.test.js"
+    "check": "node --check server.js && node --check server/database.js && node --check server/migrate.js && node --check server/storage.js && node --check server/storage-adapter.js && node --check server/media.js && node --check server/mail.js && node --check server/admin-setup.js && node --check server/codeforces.js && node --check scripts/create-admin.js && node --check scripts/import-sqlite.js && node --check js/theme.js && node --check js/navigation.js && node --check js/codeforces.js && node --check js/projects.js && node --check js/animations.js && node --check js/main.js && node --check admin/admin.js && node --check test/app.test.js"
   },
   "engines": {
     "node": ">=22.13"

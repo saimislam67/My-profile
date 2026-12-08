@@ -38,6 +38,7 @@
         <li><a href="#education"    class="nav-link" data-section="education">Education</a></li>
         <li><a href="#research"     class="nav-link" data-section="research">Research</a></li>
         <li><a href="#achievements" class="nav-link" data-section="achievements">Achievements</a></li>
+        <li><a href="#competitive-programming" class="nav-link" data-section="competitive-programming">Codeforces</a></li>
         <li><a href="#contact"      class="nav-link" data-section="contact">Contact</a></li>
       </ul>
 
@@ -229,6 +230,69 @@
       </div>
     </section>
 
+    <!-- ===================== COMPETITIVE PROGRAMMING ===================== -->
+    <section id="competitive-programming" class="section competitive-section" aria-label="Competitive Programming">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Problem Solving</span>
+          <h2 class="section-title">Competitive Programming</h2>
+        </div>
+
+        <article class="codeforces-card reveal-up" id="codeforces-card" aria-live="polite">
+          <div class="codeforces-profile">
+            <div class="codeforces-logo" aria-hidden="true">
+              <i data-lucide="trophy"></i>
+            </div>
+            <div>
+              <p class="codeforces-platform">Codeforces</p>
+              <h3 class="codeforces-username" id="codeforces-username">Thorfin00</h3>
+            </div>
+          </div>
+
+          <div class="codeforces-loading" id="codeforces-loading">
+            <span class="codeforces-spinner" aria-hidden="true"></span>
+            Loading Codeforces profile...
+          </div>
+
+          <div class="codeforces-content is-hidden" id="codeforces-content">
+            <div class="codeforces-stats" aria-label="Codeforces statistics">
+              <div class="codeforces-stat">
+                <span class="codeforces-stat-label">Current rating</span>
+                <strong class="codeforces-stat-value" id="codeforces-rating">Unavailable</strong>
+              </div>
+              <div class="codeforces-stat">
+                <span class="codeforces-stat-label">Maximum rating</span>
+                <strong class="codeforces-stat-value" id="codeforces-max-rating">Unavailable</strong>
+              </div>
+              <div class="codeforces-stat">
+                <span class="codeforces-stat-label">Current rank</span>
+                <strong class="codeforces-stat-value" id="codeforces-rank">Unavailable</strong>
+              </div>
+              <div class="codeforces-stat">
+                <span class="codeforces-stat-label">Maximum rank</span>
+                <strong class="codeforces-stat-value" id="codeforces-max-rank">Unavailable</strong>
+              </div>
+              <div class="codeforces-stat">
+                <span class="codeforces-stat-label">Solved problems</span>
+                <strong class="codeforces-stat-value" id="codeforces-solved">Unavailable</strong>
+              </div>
+            </div>
+            <p class="codeforces-source">Profile data sourced from Codeforces</p>
+          </div>
+
+          <p class="codeforces-error is-hidden" id="codeforces-error" role="status">
+            Codeforces profile data is temporarily unavailable. Please try again later.
+          </p>
+
+          <a class="btn btn-primary codeforces-profile-link" id="codeforces-profile-link"
+             href="https://codeforces.com/profile/Thorfin00" target="_blank" rel="noopener noreferrer">
+            <i data-lucide="external-link"></i>
+            View Codeforces Profile
+          </a>
+        </article>
+      </div>
+    </section>
+
     <!-- ===================== CONTACT ===================== -->
     <section id="contact" class="section contact-section" aria-label="Contact">
       <div class="container">
@@ -285,6 +349,7 @@
   <!-- Core scripts -->
   <script src="js/theme.js"></script>
   <script src="js/navigation.js"></script>
+  <script src="js/codeforces.js"></script>
   <script src="js/projects.js"></script>
   <script src="js/animations.js"></script>
   <script src="js/main.js"></script>
