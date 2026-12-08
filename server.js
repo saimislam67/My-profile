@@ -484,8 +484,9 @@ app.delete('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, 
 
 app.get('/api/codeforces', codeforcesLimiter, async (_req, res, next) => {
   try {
-    const data = await codeforcesService.load();
-    res.set('Cache-Control', 'public, max-age=300');
+    const forceRefresh = _req.query.refresh === '1';
+    const data = await codeforcesService.load({ forceRefresh });
+    res.set('Cache-Control', forceRefresh ? 'no-store' : 'public, max-age=300');
     res.json(data);
   } catch (error) {
     next(error);

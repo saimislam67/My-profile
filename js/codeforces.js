@@ -22,13 +22,22 @@
     }
   }
 
-  async function loadCodeforcesProfile() {
+  var refreshInProgress = false;
+  var lastManualRefreshAt = 0;
+  var refreshButton;
+
+  async function loadCodeforcesProfile(forceRefresh) {
     var loading = document.getElementById('codeforces-loading');
     var content = document.getElementById('codeforces-content');
     var error = document.getElementById('codeforces-error');
 
+    if (refreshInProgress) return;
+    refreshInProgress = true;
+    if (refreshButton) refreshButton.disabled = true;
+
     try {
-      var response = await fetch('/api/codeforces', { headers: { Accept: 'application/json' } });
+      var endpoint = forceRefresh ? '/api/codeforces?refresh=1' : '/api/codeforces';
+      var response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (!response.ok) throw new Error('Codeforces data is unavailable.');
       var data = await response.json();
 
@@ -54,10 +63,26 @@
       content.classList.add('is-hidden');
       error.classList.remove('is-hidden');
     } finally {
+      refreshInProgress = false;
+      if (refreshButton) refreshButton.disabled = false;
       if (window.lucide) window.lucide.createIcons();
       if (window.observeRevealElements) window.observeRevealElements();
     }
   }
 
-  document.addEventListener('DOMContentLoaded', loadCodeforcesProfile);
+  document.addEventListener('DOMContentLoaded', function () {
+    refreshButton = document.getElementById('codeforces-refresh');
+    if (refreshButton) {
+      refreshButton.addEventListener('click', function () {
+        var now = Date.now();
+        if (now - lastManualRefreshAt < 60000) return;
+        lastManualRefreshAt = now;
+        loadCodeforcesProfile(true);
+      });
+    }
+    loadCodeforcesProfile(false);
+    window.setInterval(function () {
+      if (!refreshInProgress) loadCodeforcesProfile(false);
+    }, 5 * 60 * 1000);
+  });
 })();

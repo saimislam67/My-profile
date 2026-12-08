@@ -191,6 +191,42 @@ test('Codeforces profile caches successful results and derives a synchronized pr
   assert.equal(callCount, 2);
 });
 
+test('Codeforces forced refresh bypasses cache and refreshes stale solved data', async () => {
+  let callCount = 0;
+  const fetchImpl = async (url) => {
+    callCount += 1;
+    if (url.includes('/user.info')) {
+      return {
+        ok: true,
+        json: async () => ({ status: 'OK', result: [{ handle: 'CustomHandle', rating: 1600 }] })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        status: 'OK',
+        result: callCount === 2
+          ? [{ verdict: 'OK', problem: { contestId: 100, index: 'A' } }]
+          : [{ verdict: 'OK', problem: { contestId: 100, index: 'A' } }, { verdict: 'OK', problem: { contestId: 101, index: 'B' } }]
+      })
+    };
+  };
+  const service = createCodeforcesService({
+    handle: 'CustomHandle',
+    cacheTtlMs: 300000,
+    fetchImpl
+  });
+
+  const first = await service.load();
+  const cached = await service.load();
+  const refreshed = await service.load({ forceRefresh: true });
+
+  assert.equal(first.solvedProblems, 1);
+  assert.equal(cached.solvedProblems, 1);
+  assert.equal(refreshed.solvedProblems, 2);
+  assert.equal(callCount, 4);
+});
+
 test('Codeforces profile returns unavailable state when the API fails', async () => {
   const fetchImpl = async () => ({
     ok: false,

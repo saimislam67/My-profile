@@ -1,7 +1,7 @@
 'use strict';
 
 const CODEFORCES_HANDLE = 'Thorfin00';
-const CACHE_TTL_MS = 30 * 60 * 1000;
+const CACHE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
 const SUBMISSION_PAGE_SIZE = 10000;
 
@@ -81,9 +81,9 @@ function createCodeforcesService(options = {}) {
     return submissions;
   }
 
-  async function load() {
+  async function load(options = {}) {
     const now = Date.now();
-    if (cache && now < cache.expiresAt) return cache.value;
+    if (!options.forceRefresh && cache && now < cache.expiresAt) return cache.value;
 
     let users = [];
     let submissions = null;
