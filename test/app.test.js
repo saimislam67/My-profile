@@ -12,7 +12,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { Pool } = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
-const { buildSmtpOptions } = require('../server/mail');
+const { buildSmtpOptions, buildReplyEmail, isValidEmailAddress } = require('../server/mail');
 const { createAdminSetupHandler } = require('../server/admin-setup');
 const { migrate } = require('../server/migrate');
 const { readSource, importRows } = require('../scripts/import-sqlite');
@@ -295,6 +295,27 @@ test('SMTP refuses plaintext fallback and validates TLS and credentials', () => 
     SMTP_FROM: 'portfolio@example.test',
     SMTP_USER: 'mailer'
   }), /SMTP_PASS is required/);
+  assert.throws(() => buildSmtpOptions({
+    SMTP_HOST: 'mail.example.test',
+    SMTP_FROM: 'Portfolio <portfolio@example.test>'
+  }), /SMTP_FROM must be a valid email address/);
+  assert.equal(isValidEmailAddress('visitor+reply@example.test'), true);
+  assert.equal(isValidEmailAddress('visitor\r\nBcc:attacker@example.test'), false);
+  assert.equal(isValidEmailAddress('invalid@example'), false);
+});
+
+test('reply email content escapes HTML while preserving the original reply text', () => {
+  const email = buildReplyEmail({
+    recipient: 'visitor@example.test',
+    subject: 'Re: Hello',
+    message: '<script>alert("x")</script>\nThanks & goodbye',
+    portfolioName: 'Portfolio <Admin>'
+  });
+  assert.equal(email.to, 'visitor@example.test');
+  assert.equal(email.subject, 'Re: Hello');
+  assert.match(email.text, /<script>alert\("x"\)<\/script>\nThanks & goodbye/);
+  assert.match(email.html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
+  assert.match(email.html, /Portfolio &lt;Admin&gt;/);
 });
 
 test('one-time admin setup validates token and input, creates one hashed account, and starts a session', async () => {
@@ -455,7 +476,7 @@ test('PostgreSQL migrations run transactionally and skip already recorded versio
   const pool = { async connect() { return client; } };
   await migrate(pool);
   const firstRunMigrations = [...applied];
-  assert.equal(firstRunMigrations.length, 5);
+  assert.equal(firstRunMigrations.length, 6);
   assert.equal(log[0], 'BEGIN');
   assert.ok(log.includes('COMMIT'));
   const queryCount = log.length;
@@ -463,7 +484,7 @@ test('PostgreSQL migrations run transactionally and skip already recorded versio
   assert.equal(log.filter((sql) => sql === 'BEGIN').length, 2);
   assert.equal(log.filter((sql) => sql === 'COMMIT').length, 2);
   assert.ok(log.length > queryCount);
-  assert.equal(applied.size, 5);
+  assert.equal(applied.size, 6);
 });
 
 test('PostgreSQL migration failures roll back and release the checked-out client', async () => {
@@ -502,7 +523,7 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   let migrationCount = await app.adminPool.query(
     `SELECT COUNT(*)::int AS count FROM "${app.schema}".schema_migrations`
   );
-  assert.equal(migrationCount.rows[0].count, 5);
+  assert.equal(migrationCount.rows[0].count, 6);
   let response = await fetch(app.base + '/api/public');
   assert.equal(response.status, 200);
   let portfolio = await json(response);
@@ -634,6 +655,42 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   assert.equal(response.status, 200);
   const messageId = (await json(response))[0].id;
 
+  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject: 'Re: test', message: 'Not authorized.' })
+  });
+  assert.equal(response.status, 401);
+  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
+    method: 'POST',
+    headers: setupHeaders(cookie, csrf),
+    body: JSON.stringify({ subject: 'Re: test\r\nBcc: attacker@example.test', message: 'Invalid header.' })
+  });
+  assert.equal(response.status, 400);
+  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
+    method: 'POST',
+    headers: setupHeaders(cookie, csrf),
+    body: JSON.stringify({
+      recipient: 'attacker@example.test',
+      subject: 'Re: Integration test',
+      message: 'A reply that must use the stored sender address.'
+    })
+  });
+  assert.equal(response.status, 503, 'reply attempts fail safely when SMTP is not configured');
+  assert.equal((await json(response)).status, 'failed');
+  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
+    headers: { Cookie: cookie }
+  });
+  assert.equal(response.status, 200);
+  const replies = await json(response);
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].recipient_email, 'visitor@example.test', 'the browser cannot choose the recipient');
+  assert.equal(replies[0].status, 'failed');
+  response = await fetch(app.base + '/api/admin/messages', { headers: { Cookie: cookie } });
+  const listedMessages = await json(response);
+  assert.equal(listedMessages[0].message, 'A valid visitor message for PostgreSQL storage.');
+  assert.equal(listedMessages[0].last_reply_status, 'failed');
+
   response = await fetch(app.base + '/api/admin/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf },
@@ -711,7 +768,7 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   migrationCount = await app.adminPool.query(
     `SELECT COUNT(*)::int AS count FROM "${app.schema}".schema_migrations`
   );
-  assert.equal(migrationCount.rows[0].count, 5, 'existing PostgreSQL migrations must be idempotent');
+  assert.equal(migrationCount.rows[0].count, 6, 'existing PostgreSQL migrations must be idempotent');
   response = await fetch(app.base + '/api/admin/session', { headers: { Cookie: cookie } });
   assert.equal((await json(response)).authenticated, true, 'PostgreSQL sessions survive a process restart');
   portfolio = await (await fetch(app.base + '/api/public')).json();

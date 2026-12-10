@@ -195,6 +195,8 @@ All API routes are same-origin. JSON APIs return a safe `{ "error": "..." }` res
 | `GET`, `POST` | `/api/admin/projects`, `/skills`, `/education`, `/research`, `/achievements` | Admin (+ CSRF for writes) | List/create content |
 | `PUT`, `DELETE` | `/api/admin/:collection/:id` | Admin + CSRF | Update/delete content |
 | `GET` | `/api/admin/messages` | Admin | List contact messages |
+| `GET` | `/api/admin/messages/:id/replies` | Admin | Read reply history for a contact message |
+| `POST` | `/api/admin/messages/:id/replies` | Admin + CSRF + rate limit | Send a reply to the address stored on that message |
 | `PATCH`, `DELETE` | `/api/admin/messages/:id` | Admin + CSRF | Mark a message read/unread or delete it |
 | `POST` | `/api/admin/upload` | Admin + CSRF | Upload an image to private Storage |
 | `DELETE` | `/api/admin/upload/:filename` | Admin + CSRF | Delete an uploaded image only when unreferenced |
@@ -203,6 +205,8 @@ All API routes are same-origin. JSON APIs return a safe `{ "error": "..." }` res
 ## Email notifications
 
 Contact submissions are stored even when email is unconfigured or unavailable. For optional SMTP delivery, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, and `ADMIN_EMAIL` as server-side environment variables. With `SMTP_SECURE=false` (typically port 587), the application requires STARTTLS and fails closed if TLS is unavailable; use `SMTP_SECURE=true` only for implicit TLS (typically port 465). Never put SMTP credentials in frontend files or commit `.env`.
+
+Admin replies use the configured `SMTP_FROM` sender and the recipient address saved with the original contact message; the browser cannot select a recipient. `SMTP_FROM` must be a single valid email address configured and verified with your SMTP provider. Replies are stored in `contact_message_replies` with sent/failed status, independently of the original contact message. Older messages have no ownership-verification flow, so replies require a syntactically valid stored address rather than proof of mailbox ownership.
 
 ## Personal information
 

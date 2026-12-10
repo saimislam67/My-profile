@@ -15,7 +15,7 @@ const { migrate } = require('./server/migrate');
 const pool = require('./server/database');
 const { assertPrivateBucket, downloadObject, removeObject, uploadObject } = require('./server/storage');
 const { detectImageFormat } = require('./server/media');
-const { buildSmtpOptions } = require('./server/mail');
+const { buildSmtpOptions, buildReplyEmail, isValidEmailAddress } = require('./server/mail');
 const { createAdminSetupHandler } = require('./server/admin-setup');
 const { createCodeforcesService } = require('./server/codeforces');
 
@@ -145,6 +145,13 @@ const contactLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Too many messages were submitted. Please try again later.' }
+});
+const replyLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many reply attempts. Please try again later.' }
 });
 const codeforcesLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -471,7 +478,10 @@ app.put('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, res
 app.delete('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, res, next) => {
   const config = collectionConfig[req.params.collection];
   const id = Number(req.params.id);
-  if (!config) return res.status(404).json({ error: 'Collection not found.' });
+  if (!config) {
+    if (req.params.collection === 'messages') return next();
+    return res.status(404).json({ error: 'Collection not found.' });
+  }
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid entry.' });
   try {
     const result = await pool.query(`DELETE FROM ${config.table} WHERE id = $1`, [id]);
@@ -535,9 +545,93 @@ app.put('/api/admin/profile', requireAdmin, requireCsrf, async (req, res, next) 
 
 app.get('/api/admin/messages', requireAdmin, async (_req, res, next) => {
   try {
-    const result = await pool.query(`SELECT id, name, email, subject, message, is_read, created_at
-      FROM contact_messages ORDER BY created_at DESC`);
+    const result = await pool.query(`SELECT message.id, message.name, message.email, message.subject,
+      message.message, message.is_read, message.created_at,
+      (SELECT reply.status FROM contact_message_replies AS reply
+        WHERE reply.message_id = message.id ORDER BY reply.created_at DESC, reply.id DESC LIMIT 1) AS last_reply_status
+      FROM contact_messages AS message ORDER BY message.created_at DESC`);
     res.json(result.rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/messages/:id/replies', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid message.' });
+  try {
+    const message = await pool.query('SELECT id FROM contact_messages WHERE id = $1', [id]);
+    if (!message.rowCount) return res.status(404).json({ error: 'Message not found.' });
+    const result = await pool.query(`SELECT id, recipient_email, subject, message, status, created_at, sent_at
+      FROM contact_message_replies WHERE message_id = $1 ORDER BY created_at DESC, id DESC`, [id]);
+    res.json(result.rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/admin/messages/:id/replies', replyLimiter, requireAdmin, requireCsrf, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1 || !req.body || typeof req.body !== 'object' ||
+      Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Invalid reply request.' });
+  }
+  const rawSubject = req.body.subject;
+  const rawMessage = req.body.message;
+  if (typeof rawSubject !== 'string' || rawSubject.length > 160 || /[\r\n]/.test(rawSubject) ||
+      typeof rawMessage !== 'string' || rawMessage.length > 5000) {
+    return res.status(400).json({ error: 'Enter a valid subject and reply message.' });
+  }
+  const subject = cleanText(rawSubject, 160);
+  const message = cleanText(rawMessage, 5000);
+  if (!subject || !message) {
+    return res.status(400).json({ error: 'Subject and reply message are required.' });
+  }
+
+  try {
+    const original = await pool.query(
+      'SELECT id, email FROM contact_messages WHERE id = $1',
+      [id]
+    );
+    if (!original.rowCount) return res.status(404).json({ error: 'Message not found.' });
+    const recipient = cleanText(original.rows[0].email, 254).toLowerCase();
+    if (!isValidEmailAddress(recipient)) {
+      return res.status(400).json({ error: 'This message does not have a valid reply address.' });
+    }
+
+    const reply = await pool.query(`INSERT INTO contact_message_replies
+      (message_id, admin_id, recipient_email, subject, message, status)
+      VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING id`,
+    [id, req.session.adminId, recipient, subject, message]);
+    const replyId = reply.rows[0].id;
+
+    if (!transporter) {
+      await pool.query("UPDATE contact_message_replies SET status = 'failed' WHERE id = $1", [replyId]);
+      return res.status(503).json({ error: 'Email delivery is not configured.', replyId, status: 'failed' });
+    }
+
+    try {
+      const profile = await pool.query('SELECT name FROM profile WHERE id = 1');
+      const email = buildReplyEmail({
+        recipient,
+        subject,
+        message,
+        portfolioName: profile.rows[0] && profile.rows[0].name
+      });
+      await transporter.sendMail({ from: process.env.SMTP_FROM, ...email });
+    } catch (error) {
+      await pool.query("UPDATE contact_message_replies SET status = 'failed' WHERE id = $1", [replyId]);
+      console.error('Admin reply email failed:', error.code || error.name);
+      return res.status(502).json({
+        error: 'Email delivery failed. Your reply was saved in history; the original message is unchanged.',
+        replyId,
+        status: 'failed'
+      });
+    }
+
+    await pool.query(`UPDATE contact_message_replies
+      SET status = 'sent', sent_at = CURRENT_TIMESTAMP WHERE id = $1`, [replyId]);
+    res.json({ ok: true, replyId, status: 'sent' });
   } catch (error) {
     next(error);
   }

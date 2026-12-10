@@ -422,6 +422,7 @@
   }
 
   async function renderMessages() {
+    content.replaceChildren(node('div', 'panel muted', 'Loading messages…'));
     try {
       var messages = await request('/api/admin/messages');
       content.replaceChildren();
@@ -433,37 +434,33 @@
       var unread = messages.filter(function (message) { return !message.is_read; }).length;
       updateUnread(unread);
       messages.forEach(function (message) {
-        var entry = node('article', 'entry' + (message.is_read ? '' : ' unread'));
+        var entry = node('article', 'entry message-item' + (message.is_read ? '' : ' unread'));
+        entry.dataset.messageId = String(message.id);
         var detail = node('div');
         detail.appendChild(node('h3', 'entry-title', message.subject));
         detail.appendChild(node('p', 'entry-meta', message.name + ' · ' + message.email + ' · ' + new Date(message.created_at + 'Z').toLocaleString()));
+        detail.appendChild(node('p', 'message-status', message.is_read ? 'Read' : 'Unread'));
+        if (message.last_reply_status) {
+          detail.appendChild(node('p', 'reply-status', 'Last reply: ' + message.last_reply_status));
+        }
         var actions = node('div', 'entry-actions');
-        var read = node('button', 'list-action', 'Read');
+        var read = node('button', 'list-action', 'Open');
         read.type = 'button';
         read.addEventListener('click', async function () {
-          var modal = node('div', 'message-modal');
-          modal.addEventListener('click', function (event) { if (event.target === modal) closeModal(); });
-          var article = node('article');
-          article.appendChild(node('h2', '', message.subject));
-          article.appendChild(node('p', 'muted', message.name + ' · ' + message.email + ' · ' + new Date(message.created_at + 'Z').toLocaleString()));
-          article.appendChild(node('p', 'message-body', message.message));
-          var close = node('button', 'quiet-button', 'Close');
-          close.type = 'button';
-          close.addEventListener('click', closeModal);
-          var reply = node('a', 'list-action', 'Reply by email');
-          reply.href = 'mailto:' + encodeURIComponent(message.email) + '?subject=' + encodeURIComponent('Re: ' + message.subject);
-          article.appendChild(close);
-          article.appendChild(reply);
-          modal.appendChild(article);
-          document.body.appendChild(modal);
-          if (!message.is_read) {
-            try {
-              await request('/api/admin/messages/' + message.id, { method: 'PATCH', body: JSON.stringify({ is_read: true }) });
-              message.is_read = 1;
-              entry.classList.remove('unread');
-              updateUnread(messages.filter(function (item) { return !item.is_read; }).length);
-            } catch (error) { notice(error.message, 'error'); }
-          }
+          await openMessage(message, messages);
+        });
+        var reply = node('button', 'list-action', 'Reply by email');
+        reply.type = 'button';
+        reply.addEventListener('click', function () { openReply(message); });
+        var remove = node('button', 'list-action danger-button', 'Delete');
+        remove.type = 'button';
+        remove.addEventListener('click', async function () {
+          if (!window.confirm('Delete this message? This cannot be undone.')) return;
+          try {
+            await request('/api/admin/messages/' + message.id, { method: 'DELETE' });
+            notice('Message deleted.', 'success');
+            renderMessages();
+          } catch (error) { notice(error.message, 'error'); }
         });
         var toggle = node('button', 'list-action', message.is_read ? 'Mark unread' : 'Mark read');
         toggle.type = 'button';
@@ -476,24 +473,183 @@
             renderMessages();
           } catch (error) { notice(error.message, 'error'); }
         });
-        var remove = node('button', 'list-action danger-button', 'Delete');
-        remove.type = 'button';
-        remove.addEventListener('click', async function () {
-          if (!window.confirm('Delete this message? This cannot be undone.')) return;
-          try {
-            await request('/api/admin/messages/' + message.id, { method: 'DELETE' });
-            notice('Message deleted.', 'success');
-            renderMessages();
-          } catch (error) { notice(error.message, 'error'); }
-        });
         actions.appendChild(read);
+        actions.appendChild(reply);
         actions.appendChild(toggle);
         actions.appendChild(remove);
         entry.appendChild(detail);
         entry.appendChild(actions);
         content.appendChild(entry);
       });
+    } catch (error) {
+      content.replaceChildren();
+      var failure = node('div', 'panel muted', 'Messages could not be loaded.');
+      var retry = node('button', 'list-action', 'Try again');
+      retry.type = 'button';
+      retry.addEventListener('click', renderMessages);
+      failure.appendChild(retry);
+      content.appendChild(failure);
+      notice(error.message, 'error');
+    }
+  }
+
+  function messageDate(message) {
+    return new Date(message.created_at + 'Z').toLocaleString();
+  }
+
+  function showMessageModal(message) {
+    closeModal();
+    var modal = node('div', 'message-modal');
+    modal.setAttribute('role', 'presentation');
+    modal.addEventListener('click', function (event) { if (event.target === modal) closeModal(); });
+    var article = node('article');
+    article.setAttribute('role', 'dialog');
+    article.setAttribute('aria-modal', 'true');
+    article.setAttribute('aria-labelledby', 'message-modal-title');
+    article.appendChild(node('h2', '', message.subject));
+    article.lastChild.id = 'message-modal-title';
+    article.appendChild(node('p', 'muted', message.name + ' · ' + message.email + ' · ' + messageDate(message)));
+    article.appendChild(node('p', 'message-body', message.message));
+    var history = node('section', 'reply-history');
+    history.appendChild(node('h3', '', 'Reply history'));
+    var historyItems = node('div');
+    historyItems.appendChild(node('p', 'muted', 'Loading reply history…'));
+    history.appendChild(historyItems);
+    article.appendChild(history);
+    var actions = node('div', 'form-buttons');
+    var reply = node('button', 'primary-button', 'Reply by email');
+    reply.type = 'button';
+    reply.addEventListener('click', function () { openReply(message); });
+    var close = node('button', 'quiet-button', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', closeModal);
+    actions.appendChild(reply);
+    actions.appendChild(close);
+    article.appendChild(actions);
+    modal.appendChild(article);
+    document.body.appendChild(modal);
+    loadReplyHistory(message.id, historyItems);
+  }
+
+  async function openMessage(message, messages) {
+    showMessageModal(message);
+    if (message.is_read) return;
+    try {
+      await request('/api/admin/messages/' + message.id, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_read: true })
+      });
+      message.is_read = 1;
+      var entry = content.querySelector('.message-item[data-message-id="' + message.id + '"]');
+      if (entry) {
+        entry.classList.remove('unread');
+        var status = entry.querySelector('.message-status');
+        if (status) status.textContent = 'Read';
+        var toggle = entry.querySelector('.entry-actions button:nth-child(3)');
+        if (toggle) toggle.textContent = 'Mark unread';
+      }
+      updateUnread(messages.filter(function (item) { return !item.is_read; }).length);
     } catch (error) { notice(error.message, 'error'); }
+  }
+
+  async function loadReplyHistory(messageId, container) {
+    try {
+      var replies = await request('/api/admin/messages/' + messageId + '/replies');
+      container.replaceChildren();
+      if (!replies.length) {
+        container.appendChild(node('p', 'muted', 'No replies sent yet.'));
+        return;
+      }
+      replies.forEach(function (reply) {
+        var item = node('div', 'reply-history-item');
+        item.appendChild(node('p', 'reply-status', reply.status === 'sent' ? 'Sent' : reply.status === 'failed' ? 'Failed' : 'Sending'));
+        item.appendChild(node('p', 'entry-meta', reply.subject + ' · ' + new Date(reply.created_at + 'Z').toLocaleString()));
+        item.appendChild(node('p', 'message-body', reply.message));
+        container.appendChild(item);
+      });
+    } catch (error) {
+      container.replaceChildren(node('p', 'notice error', error.message));
+    }
+  }
+
+  function openReply(message) {
+    closeModal();
+    var modal = node('div', 'message-modal');
+    modal.addEventListener('click', function (event) { if (event.target === modal) closeModal(); });
+    var article = node('article');
+    article.setAttribute('role', 'dialog');
+    article.setAttribute('aria-modal', 'true');
+    article.appendChild(node('h2', '', 'Reply to message'));
+    article.appendChild(node('p', 'muted', 'Original message from ' + message.name));
+    var form = node('form', 'reply-form');
+    var recipientLabel = node('label', '', 'To');
+    var recipient = node('input');
+    recipient.type = 'email';
+    recipient.value = message.email;
+    recipient.readOnly = true;
+    recipientLabel.appendChild(recipient);
+    form.appendChild(recipientLabel);
+    var subjectLabel = node('label', '', 'Subject');
+    var subject = node('input');
+    subject.type = 'text';
+    subject.maxLength = 160;
+    subject.required = true;
+    subject.value = ('Re: ' + message.subject).slice(0, 160);
+    subjectLabel.appendChild(subject);
+    form.appendChild(subjectLabel);
+    var replyLabel = node('label', '', 'Message');
+    var replyText = node('textarea');
+    replyText.rows = 8;
+    replyText.maxLength = 5000;
+    replyText.required = true;
+    replyLabel.appendChild(replyText);
+    form.appendChild(replyLabel);
+    var formStatus = node('p', 'notice');
+    formStatus.setAttribute('role', 'status');
+    form.appendChild(formStatus);
+    var actions = node('div', 'form-buttons');
+    var send = node('button', 'primary-button', 'Send Reply');
+    send.type = 'submit';
+    var cancel = node('button', 'quiet-button', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', function () { showMessageModal(message); });
+    actions.appendChild(send);
+    actions.appendChild(cancel);
+    form.appendChild(actions);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (send.disabled || !subject.value.trim() || !replyText.value.trim()) {
+        formStatus.textContent = 'Subject and reply message are required.';
+        formStatus.className = 'notice error';
+        return;
+      }
+      send.disabled = true;
+      send.textContent = 'Sending…';
+      formStatus.textContent = '';
+      try {
+        await request('/api/admin/messages/' + message.id + '/replies', {
+          method: 'POST',
+          body: JSON.stringify({ subject: subject.value, message: replyText.value })
+        });
+        formStatus.textContent = 'Reply sent successfully.';
+        formStatus.className = 'notice success';
+        send.textContent = 'Sent';
+        notice('Reply sent successfully.', 'success');
+        renderMessages();
+        showMessageModal(message);
+      } catch (error) {
+        formStatus.textContent = error.message;
+        formStatus.className = 'notice error';
+        notice(error.message, 'error');
+        send.disabled = false;
+        send.textContent = 'Send Reply';
+        renderMessages();
+      }
+    });
+    article.appendChild(form);
+    modal.appendChild(article);
+    document.body.appendChild(modal);
+    subject.focus();
   }
 
   function updateUnread(count) {
