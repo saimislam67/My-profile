@@ -12,7 +12,6 @@ const { DatabaseSync } = require('node:sqlite');
 const { Pool } = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
-const { buildSmtpOptions, buildReplyEmail, isValidEmailAddress } = require('../server/mail');
 const { createAdminSetupHandler } = require('../server/admin-setup');
 const { migrate } = require('../server/migrate');
 const { readSource, importRows } = require('../scripts/import-sqlite');
@@ -92,8 +91,6 @@ async function startIsolatedServer(context, setupToken) {
     SESSION_SECRET: 'isolated-test-session-secret-long-enough',
     ADMIN_SETUP_TOKEN: setupToken || '',
     PORT: String(port),
-    SMTP_HOST: '',
-    SMTP_FROM: '',
     ADMIN_EMAIL: ''
   });
   let child;
@@ -277,47 +274,6 @@ test('Codeforces submission history uses paginated API requests', async () => {
   assert.equal(result.solvedProblems, 101);
 });
 
-test('SMTP refuses plaintext fallback and validates TLS and credentials', () => {
-  const startTls = buildSmtpOptions({ SMTP_HOST: 'mail.example.test', SMTP_FROM: 'portfolio@example.test' });
-  assert.equal(startTls.secure, false);
-  assert.equal(startTls.requireTLS, true);
-
-  const implicitTls = buildSmtpOptions({
-    SMTP_HOST: 'mail.example.test',
-    SMTP_FROM: 'portfolio@example.test',
-    SMTP_PORT: '465',
-    SMTP_SECURE: 'true'
-  });
-  assert.equal(implicitTls.secure, true);
-  assert.equal(implicitTls.requireTLS, false);
-  assert.throws(() => buildSmtpOptions({
-    SMTP_HOST: 'mail.example.test',
-    SMTP_FROM: 'portfolio@example.test',
-    SMTP_USER: 'mailer'
-  }), /SMTP_PASS is required/);
-  assert.throws(() => buildSmtpOptions({
-    SMTP_HOST: 'mail.example.test',
-    SMTP_FROM: 'Portfolio <portfolio@example.test>'
-  }), /SMTP_FROM must be a valid email address/);
-  assert.equal(isValidEmailAddress('visitor+reply@example.test'), true);
-  assert.equal(isValidEmailAddress('visitor\r\nBcc:attacker@example.test'), false);
-  assert.equal(isValidEmailAddress('invalid@example'), false);
-});
-
-test('reply email content escapes HTML while preserving the original reply text', () => {
-  const email = buildReplyEmail({
-    recipient: 'visitor@example.test',
-    subject: 'Re: Hello',
-    message: '<script>alert("x")</script>\nThanks & goodbye',
-    portfolioName: 'Portfolio <Admin>'
-  });
-  assert.equal(email.to, 'visitor@example.test');
-  assert.equal(email.subject, 'Re: Hello');
-  assert.match(email.text, /<script>alert\("x"\)<\/script>\nThanks & goodbye/);
-  assert.match(email.html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
-  assert.match(email.html, /Portfolio &lt;Admin&gt;/);
-});
-
 test('one-time admin setup validates token and input, creates one hashed account, and starts a session', async () => {
   const statements = [];
   let adminExists = false;
@@ -442,6 +398,8 @@ test('SQLite importer reads source records and converts session expiries without
   source.prepare('INSERT INTO sessions (sid, sess, expires) VALUES (?, ?, ?)')
     .run('import-session', JSON.stringify({ adminId: 7 }), expires);
   source.prepare('INSERT INTO admin_setup_state (id) VALUES (1)').run();
+  source.prepare(`INSERT INTO contact_messages (name, email, subject, message)
+    VALUES (?, ?, ?, ?)`).run('Legacy visitor', 'legacy@example.test', 'Legacy', 'Do not import this message.');
   source.close();
 
   const readOnly = new DatabaseSync(sourceFile, { readOnly: true });
@@ -449,9 +407,13 @@ test('SQLite importer reads source records and converts session expiries without
   readOnly.close();
   assert.equal(imported.admins[0].password_hash, 'preserved-hash');
   assert.equal(imported.profile[0].name, 'Imported Profile');
-  assert.deepEqual(imported.sessions, []);
+  assert.equal(imported.sessions.length, 1);
+  assert.equal(imported.sessions[0].sid, 'import-session');
+  assert.equal(JSON.parse(imported.sessions[0].sess).adminId, 7);
+  assert.equal(new Date(imported.sessions[0].expire + 'Z').getTime(), expires);
   assert.equal(imported.schemaMigrations.length, 3);
   assert.equal(imported.adminSetupState.length, 1);
+  assert.equal(Object.hasOwn(imported, 'contact_messages'), false);
 
   const insertCalls = [];
   await importRows({ async query(sql, values) { insertCalls.push({ sql, values }); } }, 'admins', imported.admins);
@@ -476,7 +438,7 @@ test('PostgreSQL migrations run transactionally and skip already recorded versio
   const pool = { async connect() { return client; } };
   await migrate(pool);
   const firstRunMigrations = [...applied];
-  assert.equal(firstRunMigrations.length, 6);
+  assert.equal(firstRunMigrations.length, 7);
   assert.equal(log[0], 'BEGIN');
   assert.ok(log.includes('COMMIT'));
   const queryCount = log.length;
@@ -484,7 +446,7 @@ test('PostgreSQL migrations run transactionally and skip already recorded versio
   assert.equal(log.filter((sql) => sql === 'BEGIN').length, 2);
   assert.equal(log.filter((sql) => sql === 'COMMIT').length, 2);
   assert.ok(log.length > queryCount);
-  assert.equal(applied.size, 6);
+  assert.equal(applied.size, 7);
 });
 
 test('PostgreSQL migration failures roll back and release the checked-out client', async () => {
@@ -523,7 +485,7 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   let migrationCount = await app.adminPool.query(
     `SELECT COUNT(*)::int AS count FROM "${app.schema}".schema_migrations`
   );
-  assert.equal(migrationCount.rows[0].count, 6);
+  assert.equal(migrationCount.rows[0].count, 7);
   let response = await fetch(app.base + '/api/public');
   assert.equal(response.status, 200);
   let portfolio = await json(response);
@@ -531,6 +493,13 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   assert.ok(portfolio.skills.some((group) => group.skills.includes('C++')));
 
   let { cookie, token: csrf } = await getCsrf(app.base);
+  response = await fetch(app.base + '/api/contact', { method: 'POST' });
+  assert.equal(response.status, 404);
+  response = await fetch(app.base + '/api/admin/messages', { headers: { Cookie: cookie } });
+  assert.equal(response.status, 404);
+  response = await fetch(app.base + '/api/admin/gmail/status');
+  assert.equal(response.status, 404);
+
   response = await fetch(app.base + '/api/admin/setup', {
     method: 'POST',
     headers: setupHeaders(cookie, csrf, 'incorrect-setup-token'),
@@ -573,7 +542,6 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   csrf = setupResult.csrfToken;
   response = await fetch(app.base + '/api/admin/session', { headers: { Cookie: cookie } });
   assert.equal((await json(response)).authenticated, true);
-
   response = await fetch(app.base + '/api/admin/setup', {
     method: 'POST',
     headers: setupHeaders(cookie, csrf, adminSetupToken),
@@ -639,57 +607,6 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   const researchId = (await json(response)).id;
   portfolio = await (await fetch(app.base + '/api/public')).json();
   assert.ok(portfolio.research.some((item) => item.title === 'PostgreSQL test research'));
-
-  response = await fetch(app.base + '/api/contact', {
-    method: 'POST',
-    headers: setupHeaders(cookie, csrf),
-    body: JSON.stringify({
-      name: 'A Visitor',
-      email: 'visitor@example.test',
-      subject: 'Integration test',
-      message: 'A valid visitor message for PostgreSQL storage.'
-    })
-  });
-  assert.equal(response.status, 201);
-  response = await fetch(app.base + '/api/admin/messages', { headers: { Cookie: cookie } });
-  assert.equal(response.status, 200);
-  const messageId = (await json(response))[0].id;
-
-  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subject: 'Re: test', message: 'Not authorized.' })
-  });
-  assert.equal(response.status, 401);
-  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
-    method: 'POST',
-    headers: setupHeaders(cookie, csrf),
-    body: JSON.stringify({ subject: 'Re: test\r\nBcc: attacker@example.test', message: 'Invalid header.' })
-  });
-  assert.equal(response.status, 400);
-  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
-    method: 'POST',
-    headers: setupHeaders(cookie, csrf),
-    body: JSON.stringify({
-      recipient: 'attacker@example.test',
-      subject: 'Re: Integration test',
-      message: 'A reply that must use the stored sender address.'
-    })
-  });
-  assert.equal(response.status, 503, 'reply attempts fail safely when SMTP is not configured');
-  assert.equal((await json(response)).status, 'failed');
-  response = await fetch(app.base + `/api/admin/messages/${messageId}/replies`, {
-    headers: { Cookie: cookie }
-  });
-  assert.equal(response.status, 200);
-  const replies = await json(response);
-  assert.equal(replies.length, 1);
-  assert.equal(replies[0].recipient_email, 'visitor@example.test', 'the browser cannot choose the recipient');
-  assert.equal(replies[0].status, 'failed');
-  response = await fetch(app.base + '/api/admin/messages', { headers: { Cookie: cookie } });
-  const listedMessages = await json(response);
-  assert.equal(listedMessages[0].message, 'A valid visitor message for PostgreSQL storage.');
-  assert.equal(listedMessages[0].last_reply_status, 'failed');
 
   response = await fetch(app.base + '/api/admin/projects', {
     method: 'POST',
@@ -768,7 +685,7 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
   migrationCount = await app.adminPool.query(
     `SELECT COUNT(*)::int AS count FROM "${app.schema}".schema_migrations`
   );
-  assert.equal(migrationCount.rows[0].count, 6, 'existing PostgreSQL migrations must be idempotent');
+  assert.equal(migrationCount.rows[0].count, 7, 'existing PostgreSQL migrations must be idempotent');
   response = await fetch(app.base + '/api/admin/session', { headers: { Cookie: cookie } });
   assert.equal((await json(response)).authenticated, true, 'PostgreSQL sessions survive a process restart');
   portfolio = await (await fetch(app.base + '/api/public')).json();
@@ -793,17 +710,6 @@ test('PostgreSQL and Supabase preserve admin, session, CRUD, and private media b
     });
     assert.equal(response.status, 200);
   }
-  response = await fetch(app.base + `/api/admin/messages/${messageId}`, {
-    method: 'PATCH',
-    headers: setupHeaders(cookie, csrf),
-    body: JSON.stringify({ is_read: true })
-  });
-  assert.equal(response.status, 200);
-  response = await fetch(app.base + `/api/admin/messages/${messageId}`, {
-    method: 'DELETE',
-    headers: { Cookie: cookie, 'X-CSRF-Token': csrf }
-  });
-  assert.equal(response.status, 200);
   response = await fetch(app.base + `/api/admin/upload/${filename}`, {
     method: 'DELETE',
     headers: { Cookie: cookie, 'X-CSRF-Token': csrf }
@@ -988,7 +894,6 @@ test('SQLite importer preserves source data and refuses a populated PostgreSQL t
     (SELECT COUNT(*)::int FROM "${testSchema.schema}".education) AS education,
     (SELECT COUNT(*)::int FROM "${testSchema.schema}".research) AS research,
     (SELECT COUNT(*)::int FROM "${testSchema.schema}".achievements) AS achievements,
-    (SELECT COUNT(*)::int FROM "${testSchema.schema}".contact_messages) AS messages,
     (SELECT COUNT(*)::int FROM "${testSchema.schema}".media) AS media,
     (SELECT COUNT(*)::int FROM "${testSchema.schema}"."session") AS sessions,
     (SELECT COUNT(*)::int FROM "${testSchema.schema}".sqlite_migration_history) AS sqlite_migrations`);
@@ -998,7 +903,6 @@ test('SQLite importer preserves source data and refuses a populated PostgreSQL t
     education: 1,
     research: 1,
     achievements: 1,
-    messages: 1,
     media: 1,
     sessions: 1,
     sqlite_migrations: 3
@@ -1015,6 +919,7 @@ test('SQLite importer preserves source data and refuses a populated PostgreSQL t
 
   const readOnlySource = new DatabaseSync(sourceFile, { readOnly: true });
   assert.equal(readOnlySource.prepare('SELECT COUNT(*) AS count FROM projects').get().count, 1);
+  assert.equal(readOnlySource.prepare('SELECT COUNT(*) AS count FROM contact_messages').get().count, 1);
   assert.equal(readOnlySource.prepare('SELECT COUNT(*) AS count FROM sessions').get().count, 1);
   readOnlySource.close();
 

@@ -4,9 +4,8 @@ A personal portfolio with a private, single-admin dashboard. The public site has
 
 ## Features
 
-- Public home, about, skills, projects, education, research, achievements, and contact form.
-- Private admin dashboard for profile, projects, skills, education, research, achievements, and contact messages.
-- Contact messages are validated, rate-limited, stored in PostgreSQL, and optionally emailed through SMTP.
+- Public home, about, skills, projects, education, research, achievements, and direct contact links.
+- Private admin dashboard for profile, projects, skills, education, research, and achievements.
 - Admin-only image uploads with size, MIME, and file-signature checks.
 - Bcrypt password hashes, PostgreSQL-backed sessions, CSRF checks, secure cookies, rate limits, and security headers.
 - Public image references are served through the same-origin `/uploads/:filename` route. Unpublished and unreferenced uploads remain private.
@@ -15,7 +14,6 @@ A personal portfolio with a private, single-admin dashboard. The public site has
 
 - Node.js 22.13 or newer and npm.
 - A PostgreSQL database and a Supabase Storage bucket.
-- For optional email notifications: an SMTP account.
 
 ## Local setup
 
@@ -47,7 +45,7 @@ Open [http://localhost:3000](http://localhost:3000) for the public site and [htt
 
 ## Managing content
 
-Sign in at `/admin`, then manage the profile and contact links, projects, skills, education, research, achievements, and contact messages. Draft projects, research, and achievements remain hidden from the public API. Content is served from PostgreSQL, so dashboard changes are reflected in the public site.
+Sign in at `/admin`, then manage the profile and contact links, projects, skills, education, research, and achievements. Draft projects, research, and achievements remain hidden from the public API. Content is served from PostgreSQL, so dashboard changes are reflected in the public site.
 
 Images must be JPG, PNG, WebP, or GIF and no larger than 5 MB. Supabase Storage objects are kept in a private bucket. The application serves profile images and published project/achievement images publicly through `/uploads/:filename`; other uploaded images require an admin session. An image can be deleted only after it is no longer referenced by the profile or any project/achievement.
 
@@ -75,7 +73,7 @@ Required for the application:
 | `PORT` | Render-provided web service port; defaults to `3000` locally. |
 | `NODE_ENV` | Set to `production` on Render. Production requires TLS for PostgreSQL and HTTPS for Supabase. |
 
-`ADMIN_SETUP_TOKEN` is optional and should only be configured temporarily when creating the first admin on a remote host without Shell access. SMTP variables are optional. `TEST_DATABASE_URL` and `TEST_SUPABASE_*` are for integration tests only; use a dedicated disposable database and bucket, never production.
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` are consumed by `npm run admin:create`. `ADMIN_SETUP_TOKEN` is optional and should only be configured temporarily when creating the first admin on a remote host without Shell access. `TEST_DATABASE_URL` and `TEST_SUPABASE_*` are for integration tests only; use a dedicated disposable database and bucket, never production.
 
 ## SQLite data migration
 
@@ -92,7 +90,8 @@ The importer:
 
 - opens SQLite in read-only mode and never modifies or deletes the source;
 - runs PostgreSQL migrations and refuses to import if any target application table already contains data;
-- preserves admin hashes, profile/content/message/media records and their IDs, and advances PostgreSQL identity sequences;
+- preserves admin hashes, profile/content/media records and their IDs, and advances PostgreSQL identity sequences;
+- recognizes but does not import legacy SQLite contact-message records;
 - copies files referenced by the SQLite `media` table to Storage without overwriting existing objects;
 - migrates PostgreSQL sessions and SQLite migration history. Existing browser sessions remain usable only if the deployed `SESSION_SECRET` is the same secret used to sign those cookies; otherwise users must sign in again;
 - records the one-time setup marker when an existing admin is imported.
@@ -106,7 +105,7 @@ npm run check
 npm test
 ```
 
-The standard test run checks syntax, SMTP TLS requirements, image signatures, mocked private Storage behavior, importer parsing, PostgreSQL migration sequencing, and that setup credentials are absent from frontend sources. End-to-end PostgreSQL/Supabase integration tests are skipped unless all `TEST_DATABASE_URL`, `TEST_SUPABASE_URL`, `TEST_SUPABASE_SERVICE_ROLE_KEY`, and `TEST_SUPABASE_STORAGE_BUCKET` variables are set. The test database role must be able to create schemas. Integration tests create and remove a uniquely named schema and upload/delete test objects; use only a disposable database and a separate private test bucket. A skipped provider test is not evidence that a live provider connection works.
+The standard test run checks syntax, image signatures, mocked private Storage behavior, SQLite importer behavior, PostgreSQL migration sequencing, and that setup credentials are absent from frontend sources. End-to-end PostgreSQL/Supabase integration tests are skipped unless all `TEST_DATABASE_URL`, `TEST_SUPABASE_URL`, `TEST_SUPABASE_SERVICE_ROLE_KEY`, and `TEST_SUPABASE_STORAGE_BUCKET` variables are set. The test database role must be able to create schemas. Integration tests create and remove a uniquely named schema and upload/delete test objects; use only a disposable database and a separate private test bucket.
 
 ## Render deployment
 
@@ -185,7 +184,6 @@ All API routes are same-origin. JSON APIs return a safe `{ "error": "..." }` res
 |---|---|---|---|
 | `GET` | `/api/public` | Public | Published portfolio content |
 | `GET` | `/api/csrf` | Public | Create/read the session CSRF token |
-| `POST` | `/api/contact` | Public + CSRF + rate limit | Store a visitor message |
 | `POST` | `/api/admin/login` | Public + CSRF + rate limit | Admin login |
 | `POST` | `/api/admin/setup` | Temporarily enabled + setup token + CSRF + rate limit | Create the first admin only |
 | `POST` | `/api/admin/logout` | Admin + CSRF | End the admin session |
@@ -194,19 +192,13 @@ All API routes are same-origin. JSON APIs return a safe `{ "error": "..." }` res
 | `GET`, `PUT` | `/api/admin/profile` | Admin (+ CSRF for writes) | Read/update profile |
 | `GET`, `POST` | `/api/admin/projects`, `/skills`, `/education`, `/research`, `/achievements` | Admin (+ CSRF for writes) | List/create content |
 | `PUT`, `DELETE` | `/api/admin/:collection/:id` | Admin + CSRF | Update/delete content |
-| `GET` | `/api/admin/messages` | Admin | List contact messages |
-| `GET` | `/api/admin/messages/:id/replies` | Admin | Read reply history for a contact message |
-| `POST` | `/api/admin/messages/:id/replies` | Admin + CSRF + rate limit | Send a reply to the address stored on that message |
-| `PATCH`, `DELETE` | `/api/admin/messages/:id` | Admin + CSRF | Mark a message read/unread or delete it |
 | `POST` | `/api/admin/upload` | Admin + CSRF | Upload an image to private Storage |
 | `DELETE` | `/api/admin/upload/:filename` | Admin + CSRF | Delete an uploaded image only when unreferenced |
 | `GET` | `/uploads/:filename` | Public if referenced by public content; otherwise admin | Serve Storage image through the app |
 
-## Email notifications
+## Database cleanup
 
-Contact submissions are stored even when email is unconfigured or unavailable. For optional SMTP delivery, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, and `ADMIN_EMAIL` as server-side environment variables. With `SMTP_SECURE=false` (typically port 587), the application requires STARTTLS and fails closed if TLS is unavailable; use `SMTP_SECURE=true` only for implicit TLS (typically port 465). Never put SMTP credentials in frontend files or commit `.env`.
-
-Admin replies use the configured `SMTP_FROM` sender and the recipient address saved with the original contact message; the browser cannot select a recipient. `SMTP_FROM` must be a single valid email address configured and verified with your SMTP provider. Replies are stored in `contact_message_replies` with sent/failed status, independently of the original contact message. Older messages have no ownership-verification flow, so replies require a syntactically valid stored address rather than proof of mailbox ownership.
+The forward PostgreSQL migration `010_remove_contact_email_system.sql` removes only the legacy `contact_message_replies`, `gmail_oauth_tokens`, and `contact_messages` tables. This permanently deletes stored contact messages, replies, and Gmail OAuth tokens when the migration runs. Existing migration files are retained unchanged; admins, portfolio content, sessions, and media records are not affected. Back up the database before deploying this migration if those legacy records must be retained.
 
 ## Personal information
 

@@ -34,9 +34,6 @@ const tableDefinitions = {
     fields: ['id', 'title', 'description', 'icon', 'date', 'image', 'published', 'created_at', 'updated_at'],
     defaults: { image: '', published: 1 }
   },
-  contact_messages: {
-    fields: ['id', 'name', 'email', 'subject', 'message', 'is_read', 'created_at']
-  },
   media: {
     fields: ['id', 'filename', 'mime_type', 'size_bytes', 'uploaded_at']
   }
@@ -44,12 +41,13 @@ const tableDefinitions = {
 
 const sourceTables = new Set([
   ...Object.keys(tableDefinitions),
+  'contact_messages',
   'admin_setup_state',
   'schema_migrations',
   'sessions'
 ]);
 const targetTables = [...Object.keys(tableDefinitions), 'admin_setup_state', 'session', 'sqlite_migration_history'];
-const sequenceTables = ['admins', 'projects', 'skills', 'education', 'research', 'achievements', 'contact_messages', 'media'];
+const sequenceTables = ['admins', 'projects', 'skills', 'education', 'research', 'achievements', 'media'];
 
 function assertSourceFile() {
   if (!sourceFile || !fs.existsSync(sourceFile)) {
@@ -81,9 +79,22 @@ function readSource(database) {
   data.adminSetupState = tables.has('admin_setup_state')
     ? database.prepare('SELECT id, completed_at FROM admin_setup_state WHERE id = 1').all()
     : [];
- // Do not migrate old browser sessions.
-// Admins will need to log in again after migration.
-data.sessions = [];
+  data.sessions = database.prepare('SELECT sid, sess, expires FROM sessions').all().map((row) => {
+    const expires = Number(row.expires);
+    const expire = new Date(expires);
+    if (typeof row.sid !== 'string' || !row.sid ||
+        typeof row.sess !== 'string' || !Number.isSafeInteger(expires) ||
+        !Number.isFinite(expire.getTime())) {
+      throw new Error('SQLite source contains an invalid session record.');
+    }
+    try {
+      JSON.parse(row.sess);
+    } catch (_error) {
+      throw new Error('SQLite source contains an invalid session record.');
+    }
+    const formattedExpiry = expire.toISOString().replace('T', ' ').replace('Z', '');
+    return { sid: row.sid, sess: row.sess, expire: formattedExpiry };
+  });
   data.schemaMigrations = database.prepare('SELECT name, applied_at FROM schema_migrations').all();
   return data;
 }

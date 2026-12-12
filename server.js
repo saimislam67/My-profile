@@ -9,16 +9,13 @@ const session = require('express-session');
 const PgSessionStore = require('connect-pg-simple')(session);
 const helmet = require('helmet');
 const multer = require('multer');
-const nodemailer = require('nodemailer');
 const { rateLimit } = require('express-rate-limit');
 const { migrate } = require('./server/migrate');
 const pool = require('./server/database');
 const { assertPrivateBucket, downloadObject, removeObject, uploadObject } = require('./server/storage');
 const { detectImageFormat } = require('./server/media');
-const { buildSmtpOptions, buildReplyEmail, isValidEmailAddress } = require('./server/mail');
 const { createAdminSetupHandler } = require('./server/admin-setup');
 const { createCodeforcesService } = require('./server/codeforces');
-
 const ROOT = __dirname;
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -139,20 +136,6 @@ const setupLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many setup attempts. Please try again later.' }
 });
-const contactLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Too many messages were submitted. Please try again later.' }
-});
-const replyLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Too many reply attempts. Please try again later.' }
-});
 const codeforcesLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 60,
@@ -227,61 +210,6 @@ app.get('/api/public', async (_req, res, next) => {
   }
 });
 
-const smtpOptions = buildSmtpOptions(process.env);
-const transporter = smtpOptions ? nodemailer.createTransport(smtpOptions) : null;
-
-app.post('/api/contact', contactLimiter, requireCsrf, async (req, res, next) => {
-  try {
-    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
-      return res.status(400).json({ error: 'A JSON contact form is required.' });
-    }
-    if (cleanText(req.body.website, 200)) return res.status(200).json({ ok: true });
-    const raw = {
-      name: req.body.name,
-      email: req.body.email,
-      subject: req.body.subject,
-      message: req.body.message
-    };
-    const limits = { name: 100, email: 254, subject: 160, message: 5000 };
-    for (const [field, value] of Object.entries(raw)) {
-      if (typeof value !== 'string' || value.length > limits[field]) {
-        return res.status(400).json({ error: `Invalid ${field} value.` });
-      }
-    }
-    if (/[\r\n]/.test(raw.name) || /[\r\n]/.test(raw.subject)) {
-      return res.status(400).json({ error: 'Name and subject must each fit on one line.' });
-    }
-    const name = cleanText(raw.name, limits.name);
-    const email = cleanText(raw.email, limits.email).toLowerCase();
-    const subject = cleanText(raw.subject, limits.subject);
-    const message = cleanText(raw.message, limits.message);
-    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        subject.length < 3 || message.length < 10) {
-      return res.status(400).json({ error: 'Please provide a valid name, email, subject, and message.' });
-    }
-    const result = await pool.query(`INSERT INTO contact_messages (name, email, subject, message)
-      VALUES ($1, $2, $3, $4) RETURNING id`, [name, email, subject, message]);
-    let emailSent = false;
-    if (transporter && process.env.ADMIN_EMAIL) {
-      try {
-        await transporter.sendMail({
-          from: process.env.SMTP_FROM,
-          to: process.env.ADMIN_EMAIL,
-          replyTo: email,
-          subject: `Portfolio message: ${subject}`,
-          text: `From: ${name} <${email}>\n\n${message}`
-        });
-        emailSent = true;
-      } catch (error) {
-        console.error('Contact notification email failed:', error.code || error.name);
-      }
-    }
-    res.status(201).json({ ok: true, id: result.rows[0].id, emailSent });
-  } catch (error) {
-    next(error);
-  }
-});
-
 function establishAdminSession(req, res, admin, next, statusCode) {
   req.session.regenerate((error) => {
     if (error) return next(error);
@@ -338,17 +266,13 @@ app.get('/api/admin/session', (req, res) => {
 
 app.get('/api/admin/overview', requireAdmin, async (_req, res, next) => {
   try {
-    const [projects, published, unreadMessages, totalMessages] = await Promise.all([
+    const [projects, published] = await Promise.all([
       pool.query('SELECT COUNT(*)::int AS count FROM projects'),
-      pool.query('SELECT COUNT(*)::int AS count FROM projects WHERE published = 1'),
-      pool.query('SELECT COUNT(*)::int AS count FROM contact_messages WHERE is_read = 0'),
-      pool.query('SELECT COUNT(*)::int AS count FROM contact_messages')
+      pool.query('SELECT COUNT(*)::int AS count FROM projects WHERE published = 1')
     ]);
     res.json({
       projects: projects.rows[0].count,
-      published: published.rows[0].count,
-      unreadMessages: unreadMessages.rows[0].count,
-      totalMessages: totalMessages.rows[0].count
+      published: published.rows[0].count
     });
   } catch (error) {
     next(error);
@@ -479,7 +403,6 @@ app.delete('/api/admin/:collection/:id', requireAdmin, requireCsrf, async (req, 
   const config = collectionConfig[req.params.collection];
   const id = Number(req.params.id);
   if (!config) {
-    if (req.params.collection === 'messages') return next();
     return res.status(404).json({ error: 'Collection not found.' });
   }
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid entry.' });
@@ -537,127 +460,6 @@ app.put('/api/admin/profile', requireAdmin, requireCsrf, async (req, res, next) 
   try {
     await pool.query(`UPDATE profile SET ${fields.map((field, index) => `${field} = $${index + 1}`).join(', ')},
       updated_at = CURRENT_TIMESTAMP WHERE id = 1`, fields.map((field) => record[field]));
-    res.json({ ok: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get('/api/admin/messages', requireAdmin, async (_req, res, next) => {
-  try {
-    const result = await pool.query(`SELECT message.id, message.name, message.email, message.subject,
-      message.message, message.is_read, message.created_at,
-      (SELECT reply.status FROM contact_message_replies AS reply
-        WHERE reply.message_id = message.id ORDER BY reply.created_at DESC, reply.id DESC LIMIT 1) AS last_reply_status
-      FROM contact_messages AS message ORDER BY message.created_at DESC`);
-    res.json(result.rows);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get('/api/admin/messages/:id/replies', requireAdmin, async (req, res, next) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid message.' });
-  try {
-    const message = await pool.query('SELECT id FROM contact_messages WHERE id = $1', [id]);
-    if (!message.rowCount) return res.status(404).json({ error: 'Message not found.' });
-    const result = await pool.query(`SELECT id, recipient_email, subject, message, status, created_at, sent_at
-      FROM contact_message_replies WHERE message_id = $1 ORDER BY created_at DESC, id DESC`, [id]);
-    res.json(result.rows);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post('/api/admin/messages/:id/replies', replyLimiter, requireAdmin, requireCsrf, async (req, res, next) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1 || !req.body || typeof req.body !== 'object' ||
-      Array.isArray(req.body)) {
-    return res.status(400).json({ error: 'Invalid reply request.' });
-  }
-  const rawSubject = req.body.subject;
-  const rawMessage = req.body.message;
-  if (typeof rawSubject !== 'string' || rawSubject.length > 160 || /[\r\n]/.test(rawSubject) ||
-      typeof rawMessage !== 'string' || rawMessage.length > 5000) {
-    return res.status(400).json({ error: 'Enter a valid subject and reply message.' });
-  }
-  const subject = cleanText(rawSubject, 160);
-  const message = cleanText(rawMessage, 5000);
-  if (!subject || !message) {
-    return res.status(400).json({ error: 'Subject and reply message are required.' });
-  }
-
-  try {
-    const original = await pool.query(
-      'SELECT id, email FROM contact_messages WHERE id = $1',
-      [id]
-    );
-    if (!original.rowCount) return res.status(404).json({ error: 'Message not found.' });
-    const recipient = cleanText(original.rows[0].email, 254).toLowerCase();
-    if (!isValidEmailAddress(recipient)) {
-      return res.status(400).json({ error: 'This message does not have a valid reply address.' });
-    }
-
-    const reply = await pool.query(`INSERT INTO contact_message_replies
-      (message_id, admin_id, recipient_email, subject, message, status)
-      VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING id`,
-    [id, req.session.adminId, recipient, subject, message]);
-    const replyId = reply.rows[0].id;
-
-    if (!transporter) {
-      await pool.query("UPDATE contact_message_replies SET status = 'failed' WHERE id = $1", [replyId]);
-      return res.status(503).json({ error: 'Email delivery is not configured.', replyId, status: 'failed' });
-    }
-
-    try {
-      const profile = await pool.query('SELECT name FROM profile WHERE id = 1');
-      const email = buildReplyEmail({
-        recipient,
-        subject,
-        message,
-        portfolioName: profile.rows[0] && profile.rows[0].name
-      });
-      await transporter.sendMail({ from: process.env.SMTP_FROM, ...email });
-    } catch (error) {
-      await pool.query("UPDATE contact_message_replies SET status = 'failed' WHERE id = $1", [replyId]);
-      console.error('Admin reply email failed:', error.code || error.name);
-      return res.status(502).json({
-        error: 'Email delivery failed. Your reply was saved in history; the original message is unchanged.',
-        replyId,
-        status: 'failed'
-      });
-    }
-
-    await pool.query(`UPDATE contact_message_replies
-      SET status = 'sent', sent_at = CURRENT_TIMESTAMP WHERE id = $1`, [replyId]);
-    res.json({ ok: true, replyId, status: 'sent' });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.patch('/api/admin/messages/:id', requireAdmin, requireCsrf, async (req, res, next) => {
-  const id = Number(req.params.id);
-  if (!req.body || typeof req.body !== 'object' || !Number.isInteger(id) || id < 1 ||
-      ![true, false].includes(req.body.is_read)) {
-    return res.status(400).json({ error: 'Invalid message update.' });
-  }
-  try {
-    const result = await pool.query('UPDATE contact_messages SET is_read = $1 WHERE id = $2', [req.body.is_read ? 1 : 0, id]);
-    if (!result.rowCount) return res.status(404).json({ error: 'Message not found.' });
-    res.json({ ok: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete('/api/admin/messages/:id', requireAdmin, requireCsrf, async (req, res, next) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid message.' });
-  try {
-    const result = await pool.query('DELETE FROM contact_messages WHERE id = $1', [id]);
-    if (!result.rowCount) return res.status(404).json({ error: 'Message not found.' });
     res.json({ ok: true });
   } catch (error) {
     next(error);

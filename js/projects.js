@@ -260,45 +260,6 @@
     });
   }
 
-  function setupContactForm() {
-    var form = document.getElementById('contact-form');
-    var button = document.getElementById('contact-submit');
-    var notice = document.getElementById('contact-notice');
-    form.addEventListener('submit', async function (event) {
-      event.preventDefault();
-      if (!form.reportValidity()) return;
-      var values = Object.fromEntries(new FormData(form).entries());
-      if (values.name.trim().length < 2 || values.subject.trim().length < 3 || values.message.trim().length < 10) {
-        notice.textContent = 'Please provide a longer name, subject, and message.';
-        notice.className = 'form-notice error';
-        return;
-      }
-      button.disabled = true;
-      notice.textContent = 'Sending…';
-      notice.className = 'form-notice';
-      try {
-        var csrfResponse = await fetch('/api/csrf');
-        if (!csrfResponse.ok) throw new Error('Could not verify the contact request.');
-        var csrf = await csrfResponse.json();
-        var response = await fetch('/api/contact', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf.token },
-          body: JSON.stringify(values)
-        });
-        var result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Message could not be sent.');
-        form.reset();
-        notice.textContent = 'Thanks — your message has been received.';
-        notice.className = 'form-notice success';
-      } catch (error) {
-        notice.textContent = error.message || 'Message could not be sent. Please try again.';
-        notice.className = 'form-notice error';
-      } finally {
-        button.disabled = false;
-      }
-    });
-  }
-
   async function loadPortfolio() {
     try {
       var response = await fetch('/api/public');
@@ -320,7 +281,6 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('footer-year').textContent = String(new Date().getFullYear());
-    setupContactForm();
     loadPortfolio();
   });
 })();
